@@ -1,5 +1,6 @@
 package com.theodomart.energy.meter.service;
 
+import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.security.service.CurrentUser;
 import java.util.List;
 import java.util.UUID;
@@ -34,6 +35,26 @@ public interface MeterService {
 	 * @throws com.theodomart.energy.common.error.IllegalStateTransitionException if it is not suspended
 	 */
 	MeterView resume(UUID landlordId, UUID meterId);
+
+	// The next two are for the meter credit ledger (vending, M5-02) only, which keeps the record of every change.
+	// Both join the caller's transaction and refuse to run without one, so the balance read and the change it
+	// leads to are checked against one version of the meter.
+
+	/**
+	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
+	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+	 */
+	Energy creditBalance(UUID meterId);
+
+	/**
+	 * Adds a signed amount to the meter's credit and returns the new balance. Flushed at once, so a concurrent
+	 * change to the meter fails here rather than at commit.
+	 *
+	 * @throws org.springframework.dao.OptimisticLockingFailureException if the meter changed since this
+	 * transaction read it
+	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+	 */
+	Energy changeCredit(UUID meterId, Energy delta);
 
 	/** The tenant's current tenancies, newest first, each with the unit's meter if it has one. */
 	List<TenantTenancyView> listTenancies(UUID tenantId);

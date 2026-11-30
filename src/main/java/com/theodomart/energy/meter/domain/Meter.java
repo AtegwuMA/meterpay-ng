@@ -1,5 +1,6 @@
 package com.theodomart.energy.meter.domain;
 
+import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.common.error.IllegalStateTransitionException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -120,6 +121,19 @@ public class Meter {
 			throw new IllegalStateException("Meter is already assigned to another unit");
 		}
 		this.unitId = unitId;
+		this.updatedAt = Objects.requireNonNull(now, "now");
+	}
+
+	/**
+	 * Moves the credit by a signed amount. Called only by the meter credit ledger (M5-02), which records every
+	 * change, so the balance is always the sum of its entries. It may go below zero: consumption is billed as it
+	 * is read, and the cutoff follows (DESIGN 7.2).
+	 *
+	 * @throws ArithmeticException if the balance would overflow
+	 */
+	public void changeCredit(Energy delta, Instant now) {
+		Objects.requireNonNull(delta, "delta");
+		this.creditBalanceWh = Math.addExact(creditBalanceWh, delta.wh());
 		this.updatedAt = Objects.requireNonNull(now, "now");
 	}
 

@@ -3,6 +3,7 @@ package com.theodomart.energy.meter.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.common.error.ErrorCode;
 import com.theodomart.energy.common.error.IllegalStateTransitionException;
 import java.time.Instant;
@@ -184,6 +185,23 @@ class MeterTest {
 		meter.assignToUnit(UUID.randomUUID(), NOW);
 
 		assertThat(meter.getStatus()).as("DESIGN 7.2 needs a first reading as well").isEqualTo(MeterStatus.PROVISIONED);
+	}
+
+	@Test
+	void creditMovesBothWaysAndMayGoBelowZero() {
+		meter.changeCredit(Energy.ofWh(1_000), NOW.plusSeconds(60));
+		meter.changeCredit(Energy.ofWh(-1_500), NOW.plusSeconds(120));
+
+		assertThat(meter.getCreditBalanceWh()).isEqualTo(-500);
+		assertThat(meter.getUpdatedAt()).isEqualTo(NOW.plusSeconds(120));
+	}
+
+	@Test
+	void creditThatWouldOverflowIsRefusedNotWrapped() {
+		meter.changeCredit(Energy.ofWh(Long.MAX_VALUE), NOW);
+
+		assertThatThrownBy(() -> meter.changeCredit(Energy.ofWh(1), NOW)).isInstanceOf(ArithmeticException.class);
+		assertThat(meter.getCreditBalanceWh()).isEqualTo(Long.MAX_VALUE);
 	}
 
 	private void meterIn(MeterStatus status) {

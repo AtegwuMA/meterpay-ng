@@ -1,5 +1,6 @@
 package com.theodomart.energy.meter.serviceImpl;
 
+import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.common.domain.Role;
 import com.theodomart.energy.common.error.DuplicateResourceException;
 import com.theodomart.energy.common.error.InvalidRequestException;
@@ -27,6 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -151,6 +153,21 @@ public class MeterServiceImpl implements MeterService {
 		return meters.findById(meterId)
 			.filter(found -> found.getLandlordId().equals(landlordId))
 			.orElseThrow(() -> notFound(meterId));
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Energy creditBalance(UUID meterId) {
+		return Energy.ofWh(meters.findById(meterId).orElseThrow(() -> notFound(meterId)).getCreditBalanceWh());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Energy changeCredit(UUID meterId, Energy delta) {
+		Meter meter = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
+		meter.changeCredit(delta, clock.instant());
+		meters.saveAndFlush(meter);
+		return Energy.ofWh(meter.getCreditBalanceWh());
 	}
 
 	private boolean canRead(CurrentUser user, Meter meter) {
