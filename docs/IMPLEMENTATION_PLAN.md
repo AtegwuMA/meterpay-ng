@@ -136,7 +136,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(vending): let tenants buy energy from their wallet`
 - [x] **M5-03a Purchase quote.** `GET /meters/{id}/purchase-quote?amountKobo=`, occupant only, changes nothing. Runs the same calculator and returns VAT, fee, net, energy and the all-in kobo per kWh (null when the amount buys no energy), so clients only display numbers. Same amount limits as M5-03.
   - Commit: `feat(vending): quote a purchase before paying`
-- [ ] **M5-04 MeterGateway and simulator.** Interface (`pushCredit`, `setRelay`), `SimulatedMeterGateway` storing device state in memory, enabled on `local` and `test`.
+- [x] **M5-04 MeterGateway and simulator.** Interface (`pushCredit`, `setRelay`), `SimulatedMeterGateway` storing device state in memory, enabled on `local` and `test`.
   - Commit: `feat(gateway): add meter gateway port with simulator`
 - [ ] **M5-05 Credit push consumer.** Consumes `EnergyPurchased`, calls gateway, closes relay if meter was CUTOFF, retries with backoff, marks purchase CREDIT_PUSHED.
   - Commit: `feat(vending): push purchased credit to meters asynchronously`

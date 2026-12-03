@@ -276,7 +276,7 @@ any --decommission--> DECOMMISSIONED (terminal)
 
 Suspending saves the current state in `status_before_suspension`, and a suspended meter can then move only to that state or to DECOMMISSIONED, so no other flow can reactivate it. Repeating a suspend, or resuming a meter that is not suspended, is a 409. A suspension does not open the relay yet: see 16.
 
-Credit enforcement is two-layered: the purchased Wh is pushed to the meter (edge enforced), and the cloud independently opens the relay at zero (cloud enforced). If the meter keeps reporting consumption while CUTOFF, a TAMPER_CONSUMPTION_WHILE_CUTOFF alert fires.
+Credit enforcement is two-layered: the purchased Wh is pushed to the meter (edge enforced), and the cloud independently opens the relay at zero (cloud enforced). Both go through `MeterGateway` (M5-04, module `gateway`): `pushCredit(device, energy, referenceId)` and `setRelay(device, OPEN | CLOSED)`, where a `MeterDevice` is the meter id, its gateway type and the vendor's device id. Callers retry, so a push with a reference already applied changes nothing, and setting the relay to its current state is harmless. `SimulatedMeterGateway` runs on the `local` and `test` profiles only: it holds each device's credit register, relay (CLOSED until told otherwise) and applied references in memory, refuses a meter of any other gateway type, and loses its state on restart. The cloud balance on `meters` stays the record. If the meter keeps reporting consumption while CUTOFF, a TAMPER_CONSUMPTION_WHILE_CUTOFF alert fires.
 
 ## 8. Key flows
 
@@ -559,6 +559,7 @@ Not decided yet. Each one needs a decision before the point named in the last co
 | Should `register` and `refresh` get their own rate limit? 11 only covers login, money endpoints and a global limit. | Guessing invite codes and mass registration are limited only by the global 300/min per IP. | M8-01 |
 | Should suspending a meter open the relay, and resuming close it? 7.2 names relay commands only for CUTOFF, so today a suspension blocks purchases (M5-03) but leaves the power on. | A landlord may expect suspend to cut the supply, while cutting it could be used to pressure a tenant who has paid. | M5-05 |
 | Do readings keep deducting credit while a meter is suspended, and can `resume` land on a state the credit no longer fits? | A meter suspended as ACTIVE can reach zero credit while suspended, and only resume or decommissioning can take a meter out of SUSPENDED. | M6-04 |
+| Which `MeterGateway` runs in `prod`? The simulator is limited to `local` and `test` (M5-04) and Tuya is optional, so a `prod` deployment without Tuya would have no gateway once the credit push consumer (M5-05) needs one. | The demo deployment has no real meters. Either the simulator also runs in `prod` behind a property, or prod requires Tuya. | M5-05 |
 | Which task implements CORS? 11 requires it, but the plan has no task for it. | Browser frontends cannot call the API without it. | Landlord web app |
 
 ## 17. Recorded decisions
