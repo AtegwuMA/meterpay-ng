@@ -316,12 +316,12 @@ Fallbacks: a reconciliation job runs every 5 minutes and verifies PAYMENT_PENDIN
 ### 8.3 Telemetry ingestion
 
 1. Simulator (or Tuya bridge) publishes `MeterReading` to topic `meter.readings.v1`, keyed by `meter_id` (preserves per-meter ordering).
-2. Consumer inserts into `meter_readings`. A duplicate (`meter_id`, `read_at`) is ignored (idempotent consumer).
-3. Older-than-last readings are stored but do not trigger deduction.
+2. Consumer (group `telemetry-ingestion`, earliest offset, M6-03) inserts into `meter_readings` with ON CONFLICT on (`meter_id`, `read_at`): a duplicate is ignored (idempotent consumer). A reading keyed by another meter's id, or dated more than `max-clock-skew` (5 minutes) ahead of our clock, is refused: a meter clock far ahead would otherwise stay the newest reading for months and make every true reading look late. Each reading is counted in `meterpay.readings.ingested` by outcome (`stored`, `late`, `duplicate`); `meterpay.readings.lag` times read to stored.
+3. Older-than-last readings are stored but do not trigger deduction. A reading is LATE when its meter already has a stored reading after it, so the result does not depend on M6-04 having updated `meters.last_reading_at`.
 4. First reading on a meter row (`last_reading_at IS NULL`): set `last_register_wh` and deduct nothing, and skip the falling-register check. A counter starts at an arbitrary number on any device, new or reused, so treating it as usage would charge the tenant for the device's earlier history.
 5. Otherwise `consumed_wh = register_wh − meters.last_register_wh`. If negative, raise TAMPER_REGISTER_DECREASE and skip deduction.
 6. Append CONSUMPTION credit entry, update balance, evaluate thresholds, transition meter state, emit `LowCredit` / `MeterCutoff` events.
-7. Failed messages go to `meter.readings.v1.DLT` after 3 retries.
+7. Failed messages go to `meter.readings.v1.DLT` after 3 retries, 1 s apart (a database briefly away). What no retry can fix goes there at once: malformed JSON, an invalid reading, a meter that does not exist, a month with no partition. The DLT has one partition, keeps Spring's exception headers, and is replayed by hand.
 
 A reading is `MeterReading` (`meterId`, `registerWh`, `voltageDv`, `powerW`, `relayClosed`, `readAt`), as JSON. `voltageDv` and `powerW` may be null for devices that do not report them.
 

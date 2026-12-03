@@ -149,7 +149,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(telemetry): add partitioned meter readings table`
 - [x] **M6-02 Reading simulator producer.** Scheduled producer in `local` profile publishing realistic readings (load profile by time of day) to `meter.readings.v1` keyed by meter id. Respects relay state.
   - Commit: `feat(gateway): simulate meter readings onto kafka`
-- [ ] **M6-03 Ingestion consumer.** Idempotent insert, out-of-order handling, DLT after 3 retries.
+- [x] **M6-03 Ingestion consumer.** Idempotent insert, out-of-order handling, DLT after 3 retries.
   - Done when: `duplicateReadingIsIgnored` passes.
   - Commit: `feat(telemetry): ingest meter readings idempotently`
 - [ ] **M6-04 Consumption deduction.** First reading sets the baseline and deducts nothing (`last_reading_at IS NULL`, DESIGN §8.3). After that: delta from last register, CONSUMPTION credit entry, threshold evaluation, LOW_CREDIT transition and event.

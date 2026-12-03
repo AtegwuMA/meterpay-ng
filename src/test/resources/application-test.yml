@@ -9,6 +9,11 @@ meterpay:
       # Retries within a test's patience.
       initial-interval: 100ms
       max-interval: 500ms
+  telemetry:
+    ingestion:
+      # Only TelemetryIT runs the consumer, for the same reason as the credit push.
+      auto-startup: false
+      retry-interval: 100ms
   payment:
     paystack:
       # Not a real key. Tests never reach Paystack: the gateway is pointed at WireMock where it is exercised.
