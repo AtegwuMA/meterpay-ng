@@ -323,6 +323,10 @@ Fallbacks: a reconciliation job runs every 5 minutes and verifies PAYMENT_PENDIN
 6. Append CONSUMPTION credit entry, update balance, evaluate thresholds, transition meter state, emit `LowCredit` / `MeterCutoff` events.
 7. Failed messages go to `meter.readings.v1.DLT` after 3 retries.
 
+A reading is `MeterReading` (`meterId`, `registerWh`, `voltageDv`, `powerW`, `relayClosed`, `readAt`), as JSON. `voltageDv` and `powerW` may be null for devices that do not report them.
+
+The reading simulator (`SimulatedReadingProducer`, M6-02) runs when both `meterpay.gateway.simulator.enabled` and `meterpay.gateway.simulator.readings.enabled` are true: on in `local`, off in `test` (one IT switches it on), and set on the demo server with `METER_SIMULATOR_READINGS_ENABLED`. Every minute, each SIMULATED meter that is on a unit and not decommissioned takes a reading: demand follows a household load profile by Lagos time (night about 150 W, evening peak about 1,300 W), scaled 60% to 140% per meter and varied by up to 20% per reading. The device adds the energy drawn since its last reading only while its relay is closed; an open relay reports 0 W. A device the simulator has not seen since startup carries on from the meter's last reported register (or a random one if it never reported, as a used meter's counter would be), with its relay open if the meter is CUTOFF, so a restart is not mistaken for tampering. Publishing is fire and forget: the register is cumulative, so a lost reading loses no consumption. The simulated device does not cut itself off when its own credit register runs out: that register is lost on restart, so in the simulator only the cloud cutoff (M6-05) acts. One instance only, like the simulator's device state.
+
 The simulator publishes `meter_id` directly. A Tuya bridge resolving a device id to a meter must only look among meters that are not decommissioned, or readings from a reused device could land on the old row.
 
 ### 8.4 Kafka topics

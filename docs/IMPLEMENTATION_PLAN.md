@@ -147,7 +147,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
 
 - [x] **M6-01 Readings schema.** `meter_readings` partitioned by month, unique (`meter_id`, `read_at`), migration creates next 3 partitions; scheduled job creates future ones.
   - Commit: `feat(telemetry): add partitioned meter readings table`
-- [ ] **M6-02 Reading simulator producer.** Scheduled producer in `local` profile publishing realistic readings (load profile by time of day) to `meter.readings.v1` keyed by meter id. Respects relay state.
+- [x] **M6-02 Reading simulator producer.** Scheduled producer in `local` profile publishing realistic readings (load profile by time of day) to `meter.readings.v1` keyed by meter id. Respects relay state.
   - Commit: `feat(gateway): simulate meter readings onto kafka`
 - [ ] **M6-03 Ingestion consumer.** Idempotent insert, out-of-order handling, DLT after 3 retries.
   - Done when: `duplicateReadingIsIgnored` passes.

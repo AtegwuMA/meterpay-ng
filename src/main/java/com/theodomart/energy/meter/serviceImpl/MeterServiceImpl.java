@@ -10,6 +10,7 @@ import com.theodomart.energy.meter.domain.GatewayType;
 import com.theodomart.energy.meter.domain.Meter;
 import com.theodomart.energy.meter.domain.MeterStatus;
 import com.theodomart.energy.meter.repository.MeterRepository;
+import com.theodomart.energy.meter.service.InstalledMeterView;
 import com.theodomart.energy.meter.service.MeterDeviceView;
 import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.meter.service.MeterView;
@@ -196,6 +197,18 @@ public class MeterServiceImpl implements MeterService {
 	public MeterDeviceView device(UUID meterId) {
 		Meter m = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
 		return new MeterDeviceView(m.getId(), m.getGatewayType().name(), m.getExternalDeviceId(), m.getStatus().name());
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<InstalledMeterView> installedMeters(String gatewayType) {
+		return meters
+			.findByGatewayTypeAndUnitIdIsNotNullAndStatusNot(GatewayType.valueOf(gatewayType),
+					MeterStatus.DECOMMISSIONED)
+			.stream()
+			.map(m -> new InstalledMeterView(m.getId(), m.getStatus().name(),
+					m.getLastReadingAt() == null ? null : m.getLastRegisterWh()))
+			.toList();
 	}
 
 	private boolean canRead(CurrentUser user, Meter meter) {

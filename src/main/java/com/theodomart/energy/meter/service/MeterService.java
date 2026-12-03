@@ -85,6 +85,14 @@ public interface MeterService {
 	 */
 	MeterDeviceView device(UUID meterId);
 
+	/**
+	 * Every meter of this gateway type that is on a unit and not decommissioned, for the reading simulator (M6-02).
+	 *
+	 * @param gatewayType a {@code GatewayType} name, such as {@code SIMULATED}
+	 * @throws IllegalArgumentException if there is no such gateway type
+	 */
+	List<InstalledMeterView> installedMeters(String gatewayType);
+
 	/** The tenant's current tenancies, newest first, each with the unit's meter if it has one. */
 	List<TenantTenancyView> listTenancies(UUID tenantId);
 

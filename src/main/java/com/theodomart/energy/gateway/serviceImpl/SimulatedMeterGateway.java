@@ -4,6 +4,8 @@ import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.gateway.service.MeterDevice;
 import com.theodomart.energy.gateway.service.MeterGateway;
 import com.theodomart.energy.gateway.service.RelayState;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
@@ -65,6 +67,26 @@ public class SimulatedMeterGateway implements MeterGateway {
 		return Optional.ofNullable(devices.get(meterId)).map(SimulatedDevice::snapshot);
 	}
 
+	/**
+	 * Starts simulating a device the way the cloud last knew it, unless it is already simulated. After a restart the
+	 * register carries on from the last reading (a register that went back would look like tampering), and a meter
+	 * the cloud cut off comes back with its relay open.
+	 */
+	void adopt(UUID meterId, long registerWh, RelayState relay) {
+		devices.computeIfAbsent(meterId, id -> new SimulatedDevice(registerWh, relay));
+	}
+
+	/**
+	 * Takes a reading at {@code at}, as a meter would: the energy drawn at {@code demandW} since the last reading is
+	 * added to the register, but only while the relay is closed. An open relay draws nothing and reports 0 W.
+	 */
+	DeviceReading measure(UUID meterId, int demandW, Instant at) {
+		if (demandW < 0) {
+			throw new IllegalArgumentException("Demand cannot be negative: " + demandW + " W");
+		}
+		return deviceFor(meterId).measure(demandW, at);
+	}
+
 	private SimulatedDevice deviceFor(UUID meterId) {
 		return devices.computeIfAbsent(meterId, id -> new SimulatedDevice());
 	}
@@ -82,14 +104,38 @@ public class SimulatedMeterGateway implements MeterGateway {
 
 	}
 
+	/** What the device measured: its register, the power it drew then, and its relay. */
+	record DeviceReading(long registerWh, int powerW, RelayState relay) {
+
+	}
+
 	/** One device. Synchronized so a credit and its reference are recorded together, as firmware would. */
 	private static final class SimulatedDevice {
 
+		private static final long WATT_MILLIS_PER_WH = 3_600_000;
+
 		private long creditWh;
 
-		private RelayState relay = RelayState.CLOSED;
+		private RelayState relay;
 
 		private final Set<UUID> appliedReferences = new HashSet<>();
+
+		/**
+		 * The register in watt-milliseconds (3,600,000 to the Wh), exact for whole watts over whole milliseconds, so a
+		 * small load is never rounded away between readings.
+		 */
+		private long registerWattMillis;
+
+		private Instant lastMeasuredAt;
+
+		SimulatedDevice() {
+			this(0, RelayState.CLOSED);
+		}
+
+		SimulatedDevice(long registerWh, RelayState relay) {
+			this.registerWattMillis = Math.multiplyExact(registerWh, WATT_MILLIS_PER_WH);
+			this.relay = relay;
+		}
 
 		synchronized boolean credit(long wh, UUID referenceId) {
 			if (appliedReferences.contains(referenceId)) {
@@ -103,6 +149,18 @@ public class SimulatedMeterGateway implements MeterGateway {
 
 		synchronized void relay(RelayState state) {
 			relay = state;
+		}
+
+		synchronized DeviceReading measure(int demandW, Instant at) {
+			int powerW = relay == RelayState.CLOSED ? demandW : 0;
+			if (lastMeasuredAt != null && at.isAfter(lastMeasuredAt)) {
+				long elapsedMillis = Duration.between(lastMeasuredAt, at).toMillis();
+				registerWattMillis = Math.addExact(registerWattMillis, Math.multiplyExact(powerW, elapsedMillis));
+			}
+			if (lastMeasuredAt == null || at.isAfter(lastMeasuredAt)) {
+				lastMeasuredAt = at;
+			}
+			return new DeviceReading(registerWattMillis / WATT_MILLIS_PER_WH, powerW, relay);
 		}
 
 		synchronized DeviceState snapshot() {

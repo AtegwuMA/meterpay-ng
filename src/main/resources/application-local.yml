@@ -2,6 +2,8 @@ meterpay:
   gateway:
     simulator:
       enabled: true
+      readings:
+        enabled: true
 
 spring:
   config:
