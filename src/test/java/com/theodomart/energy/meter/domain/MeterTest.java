@@ -204,6 +204,41 @@ class MeterTest {
 		assertThat(meter.getCreditBalanceWh()).isEqualTo(Long.MAX_VALUE);
 	}
 
+	@Test
+	void purchaseOnACutOffMeterAlwaysRestoresItEvenBelowTheThreshold() {
+		meterIn(MeterStatus.CUTOFF);
+		meter.changeCredit(Energy.ofWh(100), NOW);
+
+		assertThat(meter.restoreAfterPurchase(NOW.plusSeconds(5))).isTrue();
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.ACTIVE);
+		assertThat(meter.getUpdatedAt()).isEqualTo(NOW.plusSeconds(5));
+	}
+
+	@Test
+	void lowCreditMeterIsRestoredOnlyOnceAboveTheThreshold() {
+		meterIn(MeterStatus.LOW_CREDIT);
+		meter.changeCredit(Energy.ofWh(5_000), NOW);
+
+		assertThat(meter.restoreAfterPurchase(NOW)).isFalse();
+		assertThat(meter.getStatus()).as("at the threshold is still low").isEqualTo(MeterStatus.LOW_CREDIT);
+
+		meter.changeCredit(Energy.ofWh(1), NOW);
+		assertThat(meter.restoreAfterPurchase(NOW)).isFalse();
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.ACTIVE);
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = MeterStatus.class, names = { "PROVISIONED", "ACTIVE", "TAMPER_SUSPECTED" })
+	void purchaseLeavesOtherStatesAlone(MeterStatus status) {
+		if (status != MeterStatus.PROVISIONED) {
+			meterIn(status);
+		}
+		meter.changeCredit(Energy.ofWh(50_000), NOW);
+
+		assertThat(meter.restoreAfterPurchase(NOW)).isFalse();
+		assertThat(meter.getStatus()).isEqualTo(status);
+	}
+
 	private void meterIn(MeterStatus status) {
 		meter.transitionTo(MeterStatus.ACTIVE, NOW);
 		if (status != MeterStatus.ACTIVE) {

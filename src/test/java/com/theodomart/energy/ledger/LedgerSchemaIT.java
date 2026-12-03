@@ -250,8 +250,9 @@ class LedgerSchemaIT extends IntegrationTest {
 		posting(entry("WALLET_TOPUP", "key-" + UUID.randomUUID()),
 				account("TENANT", newUser("TENANT"), "TENANT_WALLET", 0), "CREDIT", 100);
 
-		// Rolled back with the test, like everything else in this class.
-		jdbc.execute("TRUNCATE postings, journal_entries");
+		// Rolled back with the test, like everything else in this class. Purchases point at journal entries (V17), so
+		// Postgres only truncates the two together.
+		jdbc.execute("TRUNCATE postings, journal_entries, energy_purchases");
 
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM postings", Integer.class)).isZero();
 	}

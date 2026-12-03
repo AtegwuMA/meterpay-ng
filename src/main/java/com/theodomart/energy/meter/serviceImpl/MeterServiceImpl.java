@@ -8,6 +8,7 @@ import com.theodomart.energy.common.error.ResourceNotFoundException;
 import com.theodomart.energy.common.persistence.ConstraintViolations;
 import com.theodomart.energy.meter.domain.GatewayType;
 import com.theodomart.energy.meter.domain.Meter;
+import com.theodomart.energy.meter.domain.MeterStatus;
 import com.theodomart.energy.meter.repository.MeterRepository;
 import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.meter.service.MeterView;
@@ -168,6 +169,25 @@ public class MeterServiceImpl implements MeterService {
 		meter.changeCredit(delta, clock.instant());
 		meters.saveAndFlush(meter);
 		return Energy.ofWh(meter.getCreditBalanceWh());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public MeterView lockForPurchase(UUID meterId) {
+		return toView(meters.findByIdForUpdate(meterId).orElseThrow(() -> notFound(meterId)));
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean restoreAfterPurchase(UUID meterId) {
+		Meter meter = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
+		MeterStatus before = meter.getStatus();
+		boolean reconnected = meter.restoreAfterPurchase(clock.instant());
+		if (meter.getStatus() != before) {
+			meters.saveAndFlush(meter);
+			log.info("Meter restored by a purchase: meterId={} from={} to={}", meterId, before, meter.getStatus());
+		}
+		return reconnected;
 	}
 
 	private boolean canRead(CurrentUser user, Meter meter) {

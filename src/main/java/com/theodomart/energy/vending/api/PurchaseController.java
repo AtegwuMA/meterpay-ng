@@ -1,0 +1,62 @@
+package com.theodomart.energy.vending.api;
+
+import com.theodomart.energy.common.domain.Money;
+import com.theodomart.energy.security.service.CurrentUser;
+import com.theodomart.energy.vending.service.PurchaseService;
+import com.theodomart.energy.vending.service.PurchaseService.PurchaseResult;
+import com.theodomart.energy.vending.service.PurchaseView;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/meters/{meterId}/purchases")
+@Validated
+public class PurchaseController {
+
+	/**
+	 * ₦100, the same floor as a top-up (DESIGN 17). Well above the amount that rounds down to no energy at any
+	 * realistic price, which the service still refuses on its own.
+	 */
+	static final long MIN_KOBO = 10_000;
+
+	/** ₦1,000,000, the same cap as a top-up: a limit on what one mistake can move. */
+	static final long MAX_KOBO = 100_000_000;
+
+	private final PurchaseService purchases;
+
+	public PurchaseController(PurchaseService purchases) {
+		this.purchases = purchases;
+	}
+
+	/**
+	 * 201 with the receipt for a new purchase; 200 with the same body when the key was used before for the same
+	 * meter and amount. Only the unit's current tenant: anyone else gets a 404, a landlord a 403.
+	 */
+	@PostMapping
+	@PreAuthorize("hasRole('TENANT')")
+	public ResponseEntity<PurchaseView> purchase(@AuthenticationPrincipal CurrentUser user,
+			@PathVariable UUID meterId, @RequestHeader("Idempotency-Key") String idempotencyKey,
+			@Valid @RequestBody PurchaseRequest request) {
+		PurchaseResult result = purchases.purchase(user.id(), meterId, idempotencyKey,
+				Money.ofKobo(request.amountKobo()));
+		return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.purchase());
+	}
+
+	record PurchaseRequest(@NotNull @Min(MIN_KOBO) @Max(MAX_KOBO) Long amountKobo) {
+	}
+
+}

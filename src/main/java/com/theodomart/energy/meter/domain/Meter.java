@@ -138,6 +138,24 @@ public class Meter {
 	}
 
 	/**
+	 * Called once purchased credit is on the meter (DESIGN 7.2). A cut-off meter always goes back to ACTIVE, even if
+	 * the new credit is still below the threshold; a LOW_CREDIT meter goes back only once it is above it. Any other
+	 * state is left alone: whether a purchase may happen at all is the caller's rule.
+	 *
+	 * @return true if the meter was cut off, so its relay must be closed again
+	 */
+	public boolean restoreAfterPurchase(Instant now) {
+		if (status == MeterStatus.CUTOFF) {
+			transitionTo(MeterStatus.ACTIVE, now);
+			return true;
+		}
+		if (status == MeterStatus.LOW_CREDIT && creditBalanceWh > lowCreditThresholdWh) {
+			transitionTo(MeterStatus.ACTIVE, now);
+		}
+		return false;
+	}
+
+	/**
 	 * The only way the status changes. The saved state is kept here rather than in suspend and resume, so no
 	 * caller can enter or leave SUSPENDED without it staying correct.
 	 *

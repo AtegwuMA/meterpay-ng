@@ -56,6 +56,28 @@ public interface MeterService {
 	 */
 	Energy changeCredit(UUID meterId, Energy delta);
 
+	// The next two are for purchases (vending, M5-03) only. Both join the caller's transaction and refuse to run
+	// without one.
+
+	/**
+	 * Locks the meter row until the caller's transaction ends and returns it as it is now. Purchases of one meter
+	 * then wait their turn instead of failing each other's version check. No access check: the caller decides who may
+	 * buy, and must answer a stranger exactly as for a meter that does not exist.
+	 *
+	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
+	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+	 */
+	MeterView lockForPurchase(UUID meterId);
+
+	/**
+	 * Moves the meter out of CUTOFF, or out of LOW_CREDIT once its credit is above the threshold (DESIGN 7.2). Call it
+	 * after the purchased credit is on the meter.
+	 *
+	 * @return true if the meter was cut off, so its relay must be closed again (M5-05)
+	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+	 */
+	boolean restoreAfterPurchase(UUID meterId);
+
 	/** The tenant's current tenancies, newest first, each with the unit's meter if it has one. */
 	List<TenantTenancyView> listTenancies(UUID tenantId);
 
