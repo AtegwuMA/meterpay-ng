@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.common.domain.Money;
+import com.theodomart.energy.common.domain.Role;
 import com.theodomart.energy.common.error.IdempotencyConflictException;
 import com.theodomart.energy.common.error.InvalidRequestException;
 import com.theodomart.energy.common.error.ResourceNotFoundException;
@@ -31,6 +32,7 @@ import com.theodomart.energy.outbox.service.OutboxWriter;
 import com.theodomart.energy.property.service.ActiveTenancy;
 import com.theodomart.energy.property.service.BuildingOwnerLookup;
 import com.theodomart.energy.property.service.TenancyService;
+import com.theodomart.energy.security.service.CurrentUser;
 import com.theodomart.energy.tariff.service.ActivePricing;
 import com.theodomart.energy.tariff.service.PriceBreakdown;
 import com.theodomart.energy.tariff.service.PricingCalculator;
@@ -45,6 +47,7 @@ import com.theodomart.energy.vending.service.CreditEntryType;
 import com.theodomart.energy.vending.service.MeterCreditService;
 import com.theodomart.energy.vending.service.MeterNotOperationalException;
 import com.theodomart.energy.vending.service.PurchaseService.PurchaseResult;
+import com.theodomart.energy.vending.service.QuoteView;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -332,6 +335,49 @@ class PurchaseServiceImplTest {
 	void theKeyIsScopedToTheTenant() {
 		assertThat(EnergyPurchase.idempotencyKeyFor(tenant, "key-1")).matches("[0-9a-f]{64}")
 			.isNotEqualTo(EnergyPurchase.idempotencyKeyFor(UUID.randomUUID(), "key-1"));
+	}
+
+	@Test
+	void aQuoteShowsWhatThePurchaseWouldGiveAndChangesNothing() {
+		when(meters.get(new CurrentUser(tenant, Role.TENANT), meter)).thenReturn(view("ACTIVE", unit));
+
+		QuoteView quote = service.quote(tenant, meter, AMOUNT);
+
+		assertThat(quote).isEqualTo(new QuoteView(meter, 200_000, 750, 13_953, 3_720, 182_327, 8_103, 22_500,
+				24_682L, tariffVersion));
+		verify(meters, never()).lockForPurchase(any());
+		verifyNoInteractions(ledger, credits, outbox, purchases);
+	}
+
+	@Test
+	void aQuoteFollowsThePurchaseRules() {
+		when(meters.get(new CurrentUser(tenant, Role.TENANT), meter)).thenReturn(view("SUSPENDED", unit));
+		assertThatThrownBy(() -> service.quote(tenant, meter, AMOUNT))
+			.isInstanceOf(MeterNotOperationalException.class);
+
+		when(meters.get(new CurrentUser(tenant, Role.TENANT), meter)).thenReturn(view("ACTIVE", UUID.randomUUID()));
+		assertThatThrownBy(() -> service.quote(tenant, meter, AMOUNT)).isInstanceOf(ResourceNotFoundException.class);
+	}
+
+	@Test
+	void aQuoteForAnAmountThatBuysNothingHasNoPricePerKwh() {
+		when(meters.get(new CurrentUser(tenant, Role.TENANT), meter)).thenReturn(view("ACTIVE", unit));
+		when(calculator.price(AMOUNT, pricing))
+			.thenReturn(new PriceBreakdown(AMOUNT, Money.ZERO, Money.ZERO, AMOUNT, Energy.ZERO));
+
+		assertThat(service.quote(tenant, meter, AMOUNT).allInKoboPerKwh()).isNull();
+	}
+
+	@Test
+	void theAllInPriceIsRoundedHalfUp() {
+		// 200000 kobo for 8103 Wh is 24682.2 kobo per kWh; 1 kobo for 2 Wh is exactly 500; 1 for 3 is 333.33.
+		assertThat(PurchaseServiceImpl.allInKoboPerKwh(AMOUNT, Energy.ofWh(8_103))).isEqualTo(24_682L);
+		assertThat(PurchaseServiceImpl.allInKoboPerKwh(Money.ofKobo(1), Energy.ofWh(2))).isEqualTo(500L);
+		assertThat(PurchaseServiceImpl.allInKoboPerKwh(Money.ofKobo(1), Energy.ofWh(3))).isEqualTo(333L);
+		assertThat(PurchaseServiceImpl.allInKoboPerKwh(Money.ofKobo(1), Energy.ofWh(1_999))).isEqualTo(1L);
+		assertThat(PurchaseServiceImpl.allInKoboPerKwh(Money.ofKobo(1), Energy.ofWh(2_000))).as("0.5 rounds up")
+			.isEqualTo(1L);
+		assertThat(PurchaseServiceImpl.allInKoboPerKwh(Money.ofKobo(1), Energy.ofWh(2_001))).isZero();
 	}
 
 	private void meterIs(String status) {

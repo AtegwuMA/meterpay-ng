@@ -416,6 +416,7 @@ All endpoints under `/api/v1`. JSON. Pagination via `page` (default 0) and `size
 | GET | /meters/{id}/purchases | owner, occupant |
 
 - `POST /meters/{id}/purchases` body `amountKobo` (₦100 to ₦1,000,000, see 17), header `Idempotency-Key` (required, at most 255 characters). 201 with the receipt: `id`, `meterId`, `status`, `amountKobo`, `vatBasisPoints`, `vatKobo`, `feeKobo`, `netKobo`, `energyWh`, `tariffVersionId`, `createdAt`. 200 with the same body for a repeat of the same key, meter and amount; 422 `IDEMPOTENCY_KEY_REUSED` for the same key with another meter or amount. An amount that would buy 0 Wh at the building's price is 400. See 8.2.
+- `GET /meters/{id}/purchase-quote?amountKobo=` (M5-03a) changes nothing and takes no lock. The same amount limits, access and meter rules as a purchase (404, 403 for a landlord, 422 `METER_NOT_OPERATIONAL`), and the same calculator. Returns `meterId`, `amountKobo`, `vatBasisPoints`, `vatKobo`, `feeKobo`, `netKobo`, `energyWh`, `rateKoboPerKwh` (the landlord's rate), `allInKoboPerKwh` (what the tenant pays per kWh with VAT and fee, `amountKobo × 1000 / energyWh` rounded half up; display only, never charged; null when the amount buys no energy, which a quote reports rather than refuses) and `tariffVersionId`. The price can change between a quote and a purchase; the purchase's receipt is what counts.
 
 **Alerts, reports, admin**
 | Method | Path | Role |

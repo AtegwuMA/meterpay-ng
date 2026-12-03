@@ -2,6 +2,7 @@ package com.theodomart.energy.vending;
 
 import static com.theodomart.energy.vending.PurchaseScenario.authorised;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -197,6 +198,44 @@ class PurchaseIT extends IntegrationTest {
 		s.buy(s.tenant, s.meter, "buy-3", 10_000).andExpect(status().isCreated());
 		mvc.perform(authorised(post("/api/v1/meters/" + s.meter + "/purchases"), s.tenant)
 			.content("{\"amountKobo\": 200000}")).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void aQuoteShowsTheBreakdownAndChangesNothing() throws Exception {
+		mvc.perform(authorised(get("/api/v1/meters/" + s.meter + "/purchase-quote?amountKobo=200000"), s.tenant))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.meterId").value(s.meter))
+			.andExpect(jsonPath("$.amountKobo").value(200_000))
+			.andExpect(jsonPath("$.vatBasisPoints").value(750))
+			.andExpect(jsonPath("$.vatKobo").value(13_953))
+			.andExpect(jsonPath("$.feeKobo").value(3_720))
+			.andExpect(jsonPath("$.netKobo").value(182_327))
+			.andExpect(jsonPath("$.energyWh").value(8_103))
+			.andExpect(jsonPath("$.rateKoboPerKwh").value(22_500))
+			.andExpect(jsonPath("$.allInKoboPerKwh").value(24_682))
+			.andExpect(jsonPath("$.tariffVersionId").isNotEmpty());
+
+		assertThat(walletKobo()).isEqualTo(500_000);
+		assertThat(purchases()).isZero();
+		// The quote and the purchase run the same calculator, so they agree to the watt-hour.
+		s.buy(s.tenant, s.meter, "buy-1", 200_000).andExpect(jsonPath("$.energyWh").value(8_103));
+	}
+
+	@Test
+	void aQuoteHasThePurchaseLimitsAndAccess() throws Exception {
+		String quote = "/api/v1/meters/" + s.meter + "/purchase-quote";
+		mvc.perform(authorised(get(quote + "?amountKobo=9999"), s.tenant)).andExpect(status().isBadRequest());
+		mvc.perform(authorised(get(quote + "?amountKobo=100000001"), s.tenant)).andExpect(status().isBadRequest());
+		mvc.perform(authorised(get(quote), s.tenant)).andExpect(status().isBadRequest());
+		mvc.perform(authorised(get(quote + "?amountKobo=10000"), s.landlord)).andExpect(status().isForbidden());
+		String neighbour = s.tenantOf(s.newUnit("Flat 2"));
+		mvc.perform(authorised(get(quote + "?amountKobo=10000"), neighbour)).andExpect(status().isNotFound());
+
+		mvc.perform(authorised(post("/api/v1/meters/" + s.meter + "/suspend"), s.landlord))
+			.andExpect(status().isOk());
+		mvc.perform(authorised(get(quote + "?amountKobo=10000"), s.tenant))
+			.andExpect(status().isUnprocessableContent())
+			.andExpect(jsonPath("$.code").value("METER_NOT_OPERATIONAL"));
 	}
 
 	private long walletKobo() {

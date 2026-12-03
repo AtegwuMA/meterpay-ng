@@ -1,6 +1,8 @@
 package com.theodomart.energy.vending.serviceImpl;
 
+import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.common.domain.Money;
+import com.theodomart.energy.common.domain.Role;
 import com.theodomart.energy.common.error.IdempotencyConflictException;
 import com.theodomart.energy.common.error.InvalidRequestException;
 import com.theodomart.energy.common.error.ResourceNotFoundException;
@@ -16,6 +18,7 @@ import com.theodomart.energy.outbox.service.OutboxWriter;
 import com.theodomart.energy.property.service.ActiveTenancy;
 import com.theodomart.energy.property.service.BuildingOwnerLookup;
 import com.theodomart.energy.property.service.TenancyService;
+import com.theodomart.energy.security.service.CurrentUser;
 import com.theodomart.energy.tariff.service.ActivePricing;
 import com.theodomart.energy.tariff.service.PriceBreakdown;
 import com.theodomart.energy.tariff.service.PricingCalculator;
@@ -30,6 +33,7 @@ import com.theodomart.energy.vending.service.MeterCreditService;
 import com.theodomart.energy.vending.service.MeterNotOperationalException;
 import com.theodomart.energy.vending.service.PurchaseService;
 import com.theodomart.energy.vending.service.PurchaseView;
+import com.theodomart.energy.vending.service.QuoteView;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -49,6 +53,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PurchaseServiceImpl implements PurchaseService {
 
 	static final String REFERENCE_TYPE = "ENERGY_PURCHASE";
+
+	private static final long WH_PER_KWH = 1_000;
 
 	/** DESIGN 8.2 and 7.2: a suspended meter can only return to where it was, and a decommissioned one nowhere. */
 	private static final Set<String> NOT_OPERATIONAL = Set.of("SUSPENDED", "DECOMMISSIONED");
@@ -75,6 +81,8 @@ public class PurchaseServiceImpl implements PurchaseService {
 
 	private final TransactionTemplate transactions;
 
+	private final TransactionTemplate readOnly;
+
 	private final Clock clock;
 
 	public PurchaseServiceImpl(EnergyPurchaseRepository purchases, MeterService meters, TenancyService tenancies,
@@ -91,6 +99,8 @@ public class PurchaseServiceImpl implements PurchaseService {
 		this.credits = credits;
 		this.outbox = outbox;
 		this.transactions = new TransactionTemplate(transactionManager);
+		this.readOnly = new TransactionTemplate(transactionManager);
+		this.readOnly.setReadOnly(true);
 		this.clock = clock;
 	}
 
@@ -122,12 +132,7 @@ public class PurchaseServiceImpl implements PurchaseService {
 		}
 
 		// 3. Rules for a new purchase.
-		if (NOT_OPERATIONAL.contains(meter.status())) {
-			throw new MeterNotOperationalException("This meter is " + meter.status().toLowerCase()
-					+ " and cannot be credited.");
-		}
-		ActivePricing pricing = tariffs.findActivePricing(buildingId)
-			.orElseThrow(() -> new MeterNotOperationalException("This meter's building has no price set yet."));
+		ActivePricing pricing = pricingFor(meter, buildingId);
 		PriceBreakdown price = calculator.price(amount, pricing);
 		if (!price.energy().isPositive()) {
 			throw new InvalidRequestException(amount.format() + " buys no energy at this building's price.");
@@ -165,6 +170,42 @@ public class PurchaseServiceImpl implements PurchaseService {
 		return new PurchaseResult(new PurchaseView(purchaseId, meterId, PurchaseStatus.CREDIT_PUSH_PENDING.name(),
 				amount.kobo(), pricing.vatBasisPoints(), price.vat().kobo(), price.fee().kobo(), price.net().kobo(),
 				price.energy().wh(), pricing.version().id(), now), true);
+	}
+
+	@Override
+	public QuoteView quote(UUID tenantId, UUID meterId, Money amount) {
+		return readOnly.execute(status -> {
+			// No lock: a quote changes nothing, and the price it shows may change before the tenant buys anyway.
+			MeterView meter = meters.get(new CurrentUser(tenantId, Role.TENANT), meterId);
+			ActivePricing pricing = pricingFor(meter, buildingOfOccupiedUnit(tenantId, meter));
+			PriceBreakdown price = calculator.price(amount, pricing);
+			return new QuoteView(meterId, amount.kobo(), pricing.vatBasisPoints(), price.vat().kobo(),
+					price.fee().kobo(), price.net().kobo(), price.energy().wh(), pricing.version().rateKoboPerKwh(),
+					allInKoboPerKwh(amount, price.energy()), pricing.version().id());
+		});
+	}
+
+	/**
+	 * What the tenant really pays per kWh, VAT and fee included. Display only, never used to charge, so it is rounded
+	 * half up like VAT (ADR-0010) rather than in anyone's favour. Null when the amount buys no energy: there is no price
+	 * per kWh of nothing.
+	 */
+	static Long allInKoboPerKwh(Money amount, Energy energy) {
+		if (!energy.isPositive()) {
+			return null;
+		}
+		long doubled = Math.multiplyExact(Math.multiplyExact(amount.kobo(), WH_PER_KWH), 2L);
+		return Math.addExact(doubled, energy.wh()) / (2 * energy.wh());
+	}
+
+	/** The checks a purchase makes before pricing, shared with quotes so a quote never shows what cannot be bought. */
+	private ActivePricing pricingFor(MeterView meter, UUID buildingId) {
+		if (NOT_OPERATIONAL.contains(meter.status())) {
+			throw new MeterNotOperationalException("This meter is " + meter.status().toLowerCase()
+					+ " and cannot be credited.");
+		}
+		return tariffs.findActivePricing(buildingId)
+			.orElseThrow(() -> new MeterNotOperationalException("This meter's building has no price set yet."));
 	}
 
 	/**

@@ -5,6 +5,7 @@ import com.theodomart.energy.security.service.CurrentUser;
 import com.theodomart.energy.vending.service.PurchaseService;
 import com.theodomart.energy.vending.service.PurchaseService.PurchaseResult;
 import com.theodomart.energy.vending.service.PurchaseView;
+import com.theodomart.energy.vending.service.QuoteView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -15,15 +16,17 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/meters/{meterId}/purchases")
+@RequestMapping("/api/v1/meters/{meterId}")
 @Validated
 public class PurchaseController {
 
@@ -46,7 +49,7 @@ public class PurchaseController {
 	 * 201 with the receipt for a new purchase; 200 with the same body when the key was used before for the same
 	 * meter and amount. Only the unit's current tenant: anyone else gets a 404, a landlord a 403.
 	 */
-	@PostMapping
+	@PostMapping("/purchases")
 	@PreAuthorize("hasRole('TENANT')")
 	public ResponseEntity<PurchaseView> purchase(@AuthenticationPrincipal CurrentUser user,
 			@PathVariable UUID meterId, @RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -54,6 +57,14 @@ public class PurchaseController {
 		PurchaseResult result = purchases.purchase(user.id(), meterId, idempotencyKey,
 				Money.ofKobo(request.amountKobo()));
 		return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.purchase());
+	}
+
+	/** Changes nothing. The same limits and access as a purchase; a landlord gets a 403. */
+	@GetMapping("/purchase-quote")
+	@PreAuthorize("hasRole('TENANT')")
+	public QuoteView quote(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID meterId,
+			@RequestParam @Min(MIN_KOBO) @Max(MAX_KOBO) long amountKobo) {
+		return purchases.quote(user.id(), meterId, Money.ofKobo(amountKobo));
 	}
 
 	record PurchaseRequest(@NotNull @Min(MIN_KOBO) @Max(MAX_KOBO) Long amountKobo) {
