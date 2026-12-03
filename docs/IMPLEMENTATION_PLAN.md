@@ -140,7 +140,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(gateway): add meter gateway port with simulator`
 - [x] **M5-05 Credit push consumer.** Consumes `EnergyPurchased`, calls gateway, closes relay if meter was CUTOFF, retries with backoff, marks purchase CREDIT_PUSHED.
   - Commit: `feat(vending): push purchased credit to meters asynchronously`
-- [ ] **M5-06 ADR-0004 and ADR-0009.**
+- [x] **M5-06 ADR-0004 and ADR-0009.**
   - Commit: `docs(adr): record outbox and meter gateway decisions`
 
 ## M6: Telemetry (weeks 8 to 9)
