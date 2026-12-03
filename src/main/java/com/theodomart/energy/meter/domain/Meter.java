@@ -138,6 +138,54 @@ public class Meter {
 	}
 
 	/**
+	 * Takes a new reading as the meter's baseline (DESIGN 8.3 steps 4 and 5) and returns the Wh to bill for it: the
+	 * register's rise since the last reading, or a negative number if the register went back.
+	 * <p>
+	 * Nothing is billed for the first reading (a counter starts anywhere, so it is only a baseline), for a reading
+	 * taken while the meter was PROVISIONED (no tenant's credit to draw on), or for one no newer than the last (a
+	 * late reading is history, not consumption; the baseline stays). A PROVISIONED meter on a unit becomes ACTIVE with
+	 * its first reading after installation (7.2).
+	 *
+	 * @throws IllegalArgumentException if the register is negative
+	 * @throws IllegalStateTransitionException if the meter is decommissioned: its readings belong to no one
+	 */
+	public long recordReading(long registerWh, Instant readAt, Instant now) {
+		Objects.requireNonNull(readAt, "readAt");
+		if (registerWh < 0) {
+			throw new IllegalArgumentException("A register cannot be negative: " + registerWh + " Wh");
+		}
+		if (status == MeterStatus.DECOMMISSIONED) {
+			throw new IllegalStateTransitionException("A decommissioned meter takes no readings.");
+		}
+		if (lastReadingAt != null && !readAt.isAfter(lastReadingAt)) {
+			return 0;
+		}
+		boolean billable = lastReadingAt != null && status != MeterStatus.PROVISIONED;
+		long deltaWh = Math.subtractExact(registerWh, lastRegisterWh);
+		this.lastRegisterWh = registerWh;
+		this.lastReadingAt = readAt;
+		this.updatedAt = Objects.requireNonNull(now, "now");
+		if (status == MeterStatus.PROVISIONED && unitId != null) {
+			transitionTo(MeterStatus.ACTIVE, now);
+		}
+		return billable ? deltaWh : 0;
+	}
+
+	/**
+	 * An ACTIVE meter whose credit is at or below its threshold moves to LOW_CREDIT (DESIGN 7.2). Any other state is
+	 * left alone: a suspended meter keeps its state until resumed, and the move back to ACTIVE is a purchase's.
+	 *
+	 * @return true if the meter has just entered LOW_CREDIT
+	 */
+	public boolean enterLowCreditIfDue(Instant now) {
+		if (status == MeterStatus.ACTIVE && creditBalanceWh <= lowCreditThresholdWh) {
+			transitionTo(MeterStatus.LOW_CREDIT, now);
+			return true;
+		}
+		return false;
+	}
+
+	/**
 	 * Called once purchased credit is on the meter (DESIGN 7.2). A cut-off meter always goes back to ACTIVE, even if
 	 * the new credit is still below the threshold; a LOW_CREDIT meter goes back only once it is above it. Any other
 	 * state is left alone: whether a purchase may happen at all is the caller's rule.

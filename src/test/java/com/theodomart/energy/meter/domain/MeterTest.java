@@ -276,6 +276,97 @@ class MeterTest {
 		assertThat(meter.getStatus()).isEqualTo(status);
 	}
 
+	@Test
+	void theFirstReadingIsOnlyABaselineAndPutsAnInstalledMeterInService() {
+		meter.assignToUnit(UUID.randomUUID(), NOW);
+
+		assertThat(meter.recordReading(52_000, NOW.plusSeconds(60), NOW.plusSeconds(61))).isZero();
+		assertThat(meter.getLastRegisterWh()).isEqualTo(52_000);
+		assertThat(meter.getLastReadingAt()).isEqualTo(NOW.plusSeconds(60));
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.ACTIVE);
+	}
+
+	@Test
+	void laterReadingsBillTheRiseInTheRegister() {
+		meterIn(MeterStatus.ACTIVE);
+		meter.recordReading(52_000, NOW.plusSeconds(60), NOW);
+
+		assertThat(meter.recordReading(52_140, NOW.plusSeconds(120), NOW)).isEqualTo(140);
+		assertThat(meter.recordReading(52_140, NOW.plusSeconds(180), NOW)).isZero();
+		assertThat(meter.getLastRegisterWh()).isEqualTo(52_140);
+	}
+
+	@Test
+	void anUninstalledMeterOnlyKeepsItsBaselineUpToDate() {
+		meter.recordReading(52_000, NOW.plusSeconds(60), NOW);
+
+		assertThat(meter.recordReading(52_500, NOW.plusSeconds(120), NOW)).isZero();
+		assertThat(meter.getLastRegisterWh()).isEqualTo(52_500);
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.PROVISIONED);
+	}
+
+	@Test
+	void installationBillsOnlyFromTheReadingThatPutItInService() {
+		meter.recordReading(52_000, NOW.plusSeconds(60), NOW);
+		meter.assignToUnit(UUID.randomUUID(), NOW);
+
+		assertThat(meter.recordReading(52_500, NOW.plusSeconds(120), NOW)).as("taken while PROVISIONED").isZero();
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.ACTIVE);
+		assertThat(meter.recordReading(52_510, NOW.plusSeconds(180), NOW)).isEqualTo(10);
+	}
+
+	@Test
+	void aRegisterThatWentBackIsReportedNegativeAndBecomesTheBaseline() {
+		meterIn(MeterStatus.ACTIVE);
+		meter.recordReading(52_000, NOW.plusSeconds(60), NOW);
+
+		assertThat(meter.recordReading(100, NOW.plusSeconds(120), NOW)).isEqualTo(-51_900);
+		assertThat(meter.recordReading(130, NOW.plusSeconds(180), NOW)).isEqualTo(30);
+	}
+
+	@Test
+	void aReadingNoNewerThanTheLastChangesNothing() {
+		meterIn(MeterStatus.ACTIVE);
+		meter.recordReading(52_000, NOW.plusSeconds(120), NOW);
+
+		assertThat(meter.recordReading(51_000, NOW.plusSeconds(60), NOW)).isZero();
+		assertThat(meter.recordReading(53_000, NOW.plusSeconds(120), NOW)).isZero();
+		assertThat(meter.getLastRegisterWh()).isEqualTo(52_000);
+		assertThat(meter.getLastReadingAt()).isEqualTo(NOW.plusSeconds(120));
+	}
+
+	@Test
+	void aSuspendedMeterIsStillBilledAndStaysSuspended() {
+		meterIn(MeterStatus.ACTIVE);
+		meter.recordReading(52_000, NOW.plusSeconds(60), NOW);
+		meter.suspend(NOW);
+
+		assertThat(meter.recordReading(52_200, NOW.plusSeconds(120), NOW)).isEqualTo(200);
+		meter.changeCredit(Energy.ofWh(-10_000), NOW);
+		assertThat(meter.enterLowCreditIfDue(NOW)).isFalse();
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.SUSPENDED);
+	}
+
+	@Test
+	void readingsAreRefusedForADecommissionedMeterOrANegativeRegister() {
+		assertThatThrownBy(() -> meter.recordReading(-1, NOW, NOW)).isInstanceOf(IllegalArgumentException.class);
+		meter.transitionTo(MeterStatus.DECOMMISSIONED, NOW);
+		assertThatThrownBy(() -> meter.recordReading(1, NOW, NOW))
+			.isInstanceOf(IllegalStateTransitionException.class);
+	}
+
+	@Test
+	void anActiveMeterAtOrBelowItsThresholdEntersLowCredit() {
+		meterIn(MeterStatus.ACTIVE);
+		meter.changeCredit(Energy.ofWh(5_001), NOW);
+		assertThat(meter.enterLowCreditIfDue(NOW)).isFalse();
+
+		meter.changeCredit(Energy.ofWh(-1), NOW);
+		assertThat(meter.enterLowCreditIfDue(NOW.plusSeconds(5))).isTrue();
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.LOW_CREDIT);
+		assertThat(meter.enterLowCreditIfDue(NOW)).as("only once").isFalse();
+	}
+
 	private void meterIn(MeterStatus status) {
 		meter.transitionTo(MeterStatus.ACTIVE, NOW);
 		if (status != MeterStatus.ACTIVE) {

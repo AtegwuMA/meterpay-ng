@@ -152,7 +152,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
 - [x] **M6-03 Ingestion consumer.** Idempotent insert, out-of-order handling, DLT after 3 retries.
   - Done when: `duplicateReadingIsIgnored` passes.
   - Commit: `feat(telemetry): ingest meter readings idempotently`
-- [ ] **M6-04 Consumption deduction.** First reading sets the baseline and deducts nothing (`last_reading_at IS NULL`, DESIGN §8.3). After that: delta from last register, CONSUMPTION credit entry, threshold evaluation, LOW_CREDIT transition and event.
+- [x] **M6-04 Consumption deduction.** First reading sets the baseline and deducts nothing (`last_reading_at IS NULL`, DESIGN §8.3). After that: delta from last register, CONSUMPTION credit entry, threshold evaluation, LOW_CREDIT transition and event.
   - Done when: `TelemetryIT.firstReadingSetsBaselineWithoutDeduction` passes.
   - Commit: `feat(telemetry): deduct consumption from meter credit`
 - [ ] **M6-05 Cloud cutoff and restore.** At zero: CUTOFF state, `setRelay(OPEN)`, event. Purchase restores (wired to M5-05).

@@ -9,6 +9,7 @@ import com.theodomart.energy.common.persistence.ConstraintViolations;
 import com.theodomart.energy.meter.domain.GatewayType;
 import com.theodomart.energy.meter.domain.Meter;
 import com.theodomart.energy.meter.domain.MeterStatus;
+import com.theodomart.energy.meter.event.LowCredit;
 import com.theodomart.energy.meter.repository.MeterRepository;
 import com.theodomart.energy.meter.service.InstalledMeterView;
 import com.theodomart.energy.meter.service.MeterDeviceView;
@@ -17,11 +18,13 @@ import com.theodomart.energy.meter.service.MeterView;
 import com.theodomart.energy.meter.service.RegisterMeterCommand;
 import com.theodomart.energy.meter.service.TenantTenancyView;
 import com.theodomart.energy.meter.service.TenantTenancyView.TenantMeterView;
+import com.theodomart.energy.outbox.service.OutboxWriter;
 import com.theodomart.energy.property.service.ActiveTenancy;
 import com.theodomart.energy.property.service.TenancyService;
 import com.theodomart.energy.security.service.CurrentUser;
 import com.theodomart.energy.security.service.OwnershipService;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -48,13 +51,16 @@ public class MeterServiceImpl implements MeterService {
 
 	private final TenancyService tenancies;
 
+	private final OutboxWriter outbox;
+
 	private final Clock clock;
 
 	public MeterServiceImpl(MeterRepository meters, OwnershipService ownership, TenancyService tenancies,
-			Clock clock) {
+			OutboxWriter outbox, Clock clock) {
 		this.meters = meters;
 		this.ownership = ownership;
 		this.tenancies = tenancies;
+		this.outbox = outbox;
 		this.clock = clock;
 	}
 
@@ -190,6 +196,47 @@ public class MeterServiceImpl implements MeterService {
 			log.info("Meter restored by a purchase: meterId={} from={} to={}", meterId, before, meter.getStatus());
 		}
 		return reconnected;
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Energy recordReading(UUID meterId, long registerWh, Instant readAt) {
+		Meter meter = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
+		if (meter.getStatus() == MeterStatus.DECOMMISSIONED) {
+			// Stored as history, but the row is closed: no baseline, no bill (DESIGN 17.1).
+			log.warn("Reading for a decommissioned meter not applied: meterId={} readAt={}", meterId, readAt);
+			return Energy.ZERO;
+		}
+		MeterStatus before = meter.getStatus();
+		long previousRegisterWh = meter.getLastRegisterWh();
+		long deltaWh = meter.recordReading(registerWh, readAt, clock.instant());
+		meters.saveAndFlush(meter);
+		if (meter.getStatus() != before) {
+			log.info("Meter in service with its first reading: meterId={} from={} to={}", meterId, before,
+					meter.getStatus());
+		}
+		if (deltaWh < 0) {
+			// DESIGN 8.3 step 5: not billed. The baseline moves to the new register, so use after a reset or a
+			// replaced counter is billed from here on. The TAMPER_REGISTER_DECREASE alert arrives with M7-02.
+			log.warn("Meter register went back, reading not billed: meterId={} previousWh={} registerWh={} readAt={}",
+					meterId, previousRegisterWh, registerWh, readAt);
+			return Energy.ZERO;
+		}
+		return Energy.ofWh(deltaWh);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void checkCreditThresholds(UUID meterId) {
+		Meter meter = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
+		Instant now = clock.instant();
+		if (meter.enterLowCreditIfDue(now)) {
+			meters.saveAndFlush(meter);
+			outbox.write(new LowCredit(meterId, meter.getUnitId(), meter.getCreditBalanceWh(),
+					meter.getLowCreditThresholdWh(), now));
+			log.info("Meter low on credit: meterId={} creditWh={} thresholdWh={}", meterId,
+					meter.getCreditBalanceWh(), meter.getLowCreditThresholdWh());
+		}
 	}
 
 	@Override

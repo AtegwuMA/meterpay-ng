@@ -2,6 +2,7 @@ package com.theodomart.energy.meter.service;
 
 import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.security.service.CurrentUser;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -77,6 +78,27 @@ public interface MeterService {
 	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
 	 */
 	boolean restoreAfterPurchase(UUID meterId);
+
+	// The next two are for readings (telemetry, M6-04) only. Both join the caller's transaction and refuse to run
+	// without one, so the baseline, the deduction and the state they lead to commit together.
+
+	/**
+	 * Takes the reading as the meter's new baseline and returns the consumption to deduct for it: zero for a first
+	 * reading, a reading older than the last, a meter not yet in service or decommissioned, or a register that went
+	 * back (DESIGN 8.3 steps 4 and 5). A PROVISIONED meter on a unit becomes ACTIVE.
+	 *
+	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
+	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+	 */
+	Energy recordReading(UUID meterId, long registerWh, Instant readAt);
+
+	/**
+	 * Moves an ACTIVE meter at or below its low credit threshold to LOW_CREDIT and records {@code LowCredit} in the
+	 * outbox (DESIGN 7.2, 8.3 step 6). Call it after the reading's credit change.
+	 *
+	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+	 */
+	void checkCreditThresholds(UUID meterId);
 
 	/**
 	 * How to reach the meter's device, for commands sent outside any request (M5-05).

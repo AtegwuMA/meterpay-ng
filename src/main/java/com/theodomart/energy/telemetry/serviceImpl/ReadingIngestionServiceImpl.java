@@ -1,18 +1,25 @@
 package com.theodomart.energy.telemetry.serviceImpl;
 
+import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.gateway.service.MeterReading;
+import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.telemetry.config.ReadingIngestionProperties;
 import com.theodomart.energy.telemetry.repository.MeterReadingRepository;
 import com.theodomart.energy.telemetry.service.IngestOutcome;
 import com.theodomart.energy.telemetry.service.ReadingIngestionService;
+import com.theodomart.energy.vending.service.CreditChangeCommand;
+import com.theodomart.energy.vending.service.CreditEntryType;
+import com.theodomart.energy.vending.service.MeterCreditService;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -29,6 +36,10 @@ public class ReadingIngestionServiceImpl implements ReadingIngestionService {
 
 	private final MeterReadingRepository readings;
 
+	private final MeterService meters;
+
+	private final MeterCreditService credits;
+
 	private final ReadingIngestionProperties properties;
 
 	private final Clock clock;
@@ -37,9 +48,11 @@ public class ReadingIngestionServiceImpl implements ReadingIngestionService {
 
 	private final Timer lag;
 
-	public ReadingIngestionServiceImpl(MeterReadingRepository readings, ReadingIngestionProperties properties,
-			Clock clock, MeterRegistry registry) {
+	public ReadingIngestionServiceImpl(MeterReadingRepository readings, MeterService meters,
+			MeterCreditService credits, ReadingIngestionProperties properties, Clock clock, MeterRegistry registry) {
 		this.readings = readings;
+		this.meters = meters;
+		this.credits = credits;
 		this.properties = properties;
 		this.clock = clock;
 		for (IngestOutcome outcome : IngestOutcome.values()) {
@@ -68,6 +81,7 @@ public class ReadingIngestionServiceImpl implements ReadingIngestionService {
 		}
 		else {
 			outcome = IngestOutcome.STORED;
+			deductConsumption(reading);
 		}
 		ingested.get(outcome).increment();
 		if (outcome != IngestOutcome.DUPLICATE && !reading.readAt().isAfter(receivedAt)) {
@@ -75,6 +89,29 @@ public class ReadingIngestionServiceImpl implements ReadingIngestionService {
 		}
 		log.debug("Reading ingested: meterId={} readAt={} outcome={}", reading.meterId(), reading.readAt(), outcome);
 		return outcome;
+	}
+
+	/**
+	 * DESIGN 8.3 steps 4 to 6, in the transaction that stored the reading, so a reading is stored and billed together
+	 * or not at all. A purchase changing the meter at the same moment fails this with an optimistic lock error, and
+	 * the listener's retry runs the whole reading again.
+	 */
+	private void deductConsumption(MeterReading reading) {
+		Energy consumed = meters.recordReading(reading.meterId(), reading.registerWh(), reading.readAt());
+		if (consumed.isPositive()) {
+			credits.apply(new CreditChangeCommand(reading.meterId(), CreditEntryType.CONSUMPTION,
+					Energy.ZERO.subtract(consumed), referenceFor(reading)));
+		}
+		meters.checkCreditThresholds(reading.meterId());
+	}
+
+	/**
+	 * The same reading always gives the same reference, so its CONSUMPTION entry can only be recorded once (the
+	 * entry's unique key), whatever retries or redeliveries do.
+	 */
+	static UUID referenceFor(MeterReading reading) {
+		return UUID.nameUUIDFromBytes(("reading:" + reading.meterId() + ":" + reading.readAt())
+			.getBytes(StandardCharsets.UTF_8));
 	}
 
 	private void requireValid(MeterReading reading, Instant now) {
