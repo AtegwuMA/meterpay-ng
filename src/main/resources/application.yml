@@ -88,6 +88,12 @@ meterpay:
       multiplier: 2
       max-interval: 60s
       max-retries: 8
+  telemetry:
+    partitions:
+      # One meter_readings partition per UTC month (M6-01). Checked at startup and twice a day, so a month always has
+      # its partition long before its first reading.
+      check-interval: PT12H
+      months-ahead: 3
 
 logging:
   pattern:
