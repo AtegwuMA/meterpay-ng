@@ -138,7 +138,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(vending): quote a purchase before paying`
 - [x] **M5-04 MeterGateway and simulator.** Interface (`pushCredit`, `setRelay`), `SimulatedMeterGateway` storing device state in memory, enabled on `local` and `test`.
   - Commit: `feat(gateway): add meter gateway port with simulator`
-- [ ] **M5-05 Credit push consumer.** Consumes `EnergyPurchased`, calls gateway, closes relay if meter was CUTOFF, retries with backoff, marks purchase CREDIT_PUSHED.
+- [x] **M5-05 Credit push consumer.** Consumes `EnergyPurchased`, calls gateway, closes relay if meter was CUTOFF, retries with backoff, marks purchase CREDIT_PUSHED.
   - Commit: `feat(vending): push purchased credit to meters asynchronously`
 - [ ] **M5-06 ADR-0004 and ADR-0009.**
   - Commit: `docs(adr): record outbox and meter gateway decisions`
@@ -162,6 +162,9 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(telemetry): expose meter readings history`
 - [ ] **M6-07 ADR-0006.**
   - Commit: `docs(adr): record two-layer credit enforcement`
+- [ ] **M6-08 Settle meter credit on tenancy end.** `TenancyEnded` outbox event, consumer opens the relay, settlement on the first reading after the end (6-hour fallback with an alert), REFUND of the remaining credit newest purchase first, meter left CUTOFF at 0 (DESIGN 17.10).
+  - Done when: `relayOpensBeforeSettlement`, `unusedCreditRefundedNewestPurchaseFirst`, `duplicateEndEventRefundsOnce` and `settlesFromLastReadingAfterTimeout` pass.
+  - Commit: `feat(telemetry): settle meter credit when a tenancy ends`
 
 ## M7: Alerts and audit (week 10)
 

@@ -111,6 +111,7 @@ class MeterTest {
 	@EnumSource(names = { "ACTIVE", "LOW_CREDIT", "CUTOFF", "TAMPER_SUSPECTED" })
 	void resumeRestoresTheStateTheMeterWasSuspendedFrom(MeterStatus previous) {
 		meterIn(previous);
+		meter.changeCredit(Energy.ofWh(1), NOW);
 
 		meter.suspend(NOW.plusSeconds(60));
 
@@ -123,6 +124,42 @@ class MeterTest {
 		assertThat(meter.getStatus()).isEqualTo(previous);
 		assertThat(meter.getStatusBeforeSuspension()).isNull();
 		assertThat(meter.getUpdatedAt()).isEqualTo(NOW.plusSeconds(120));
+	}
+
+	@ParameterizedTest
+	@ValueSource(longs = { 0, -250 })
+	void creditExhaustedWhileSuspendedResumesToCutoff(long creditWh) {
+		meterIn(MeterStatus.ACTIVE);
+		meter.changeCredit(Energy.ofWh(1_000), NOW);
+		meter.suspend(NOW);
+		meter.changeCredit(Energy.ofWh(creditWh - 1_000), NOW);
+
+		meter.resume(NOW.plusSeconds(60));
+
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.CUTOFF);
+		assertThat(meter.getStatusBeforeSuspension()).isNull();
+	}
+
+	@Test
+	void onlyResumeMayLeaveSuspensionForCutoff() {
+		meterIn(MeterStatus.LOW_CREDIT);
+		meter.suspend(NOW);
+
+		assertThatThrownBy(() -> meter.transitionTo(MeterStatus.CUTOFF, NOW))
+			.isInstanceOf(IllegalStateTransitionException.class);
+		meter.resume(NOW);
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.CUTOFF);
+	}
+
+	@ParameterizedTest
+	@EnumSource(names = { "TAMPER_SUSPECTED", "CUTOFF" })
+	void statesWithoutACreditRuleResumeAsTheyWereWhateverTheCredit(MeterStatus previous) {
+		meterIn(previous);
+		meter.suspend(NOW);
+
+		meter.resume(NOW);
+
+		assertThat(meter.getStatus()).isEqualTo(previous);
 	}
 
 	@Test

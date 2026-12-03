@@ -1,3 +1,8 @@
+meterpay:
+  gateway:
+    simulator:
+      enabled: true
+
 spring:
   config:
     # Lets one .env drive both docker compose and the app, so ports never drift apart.

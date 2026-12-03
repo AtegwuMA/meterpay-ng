@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.UUID;
@@ -99,6 +100,25 @@ public class EnergyPurchase {
 		catch (NoSuchAlgorithmException ex) {
 			throw new IllegalStateException("SHA-256 is missing from this JVM", ex);
 		}
+	}
+
+	/**
+	 * The meter's device has the credit (DESIGN 8.2 step 5). A repeat changes nothing, because the push is delivered
+	 * at least once.
+	 *
+	 * @return false if it was already marked
+	 * @throws IllegalStateException if the purchase was never waiting for a push
+	 */
+	public boolean markCreditPushed(Instant now) {
+		if (status == PurchaseStatus.CREDIT_PUSHED) {
+			return false;
+		}
+		if (status != PurchaseStatus.CREDIT_PUSH_PENDING) {
+			throw new IllegalStateException("Purchase " + id + " is " + status + ", not waiting for a credit push");
+		}
+		status = PurchaseStatus.CREDIT_PUSHED;
+		updatedAt = Objects.requireNonNull(now, "now").truncatedTo(ChronoUnit.MICROS);
+		return true;
 	}
 
 	public UUID getId() {

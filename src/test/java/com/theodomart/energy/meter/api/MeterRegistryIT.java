@@ -201,6 +201,8 @@ class MeterRegistryIT extends IntegrationTest {
 	void resumeRestoresThePreviousStateAcrossRequests(String previous) throws Exception {
 		String meter = idOf(registerMeter(landlord, uniqueSerial(), "SIMULATED"));
 		setStatus(meter, previous);
+		// With credit left, so the zero-credit rule on resume (DESIGN 7.2) does not apply.
+		jdbc.update("UPDATE meters SET credit_balance_wh = 5000 WHERE id = ?::uuid", meter);
 
 		action(landlord, meter, "suspend").andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("SUSPENDED"));

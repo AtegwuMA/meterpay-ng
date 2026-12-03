@@ -10,6 +10,7 @@ import com.theodomart.energy.meter.domain.GatewayType;
 import com.theodomart.energy.meter.domain.Meter;
 import com.theodomart.energy.meter.domain.MeterStatus;
 import com.theodomart.energy.meter.repository.MeterRepository;
+import com.theodomart.energy.meter.service.MeterDeviceView;
 import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.meter.service.MeterView;
 import com.theodomart.energy.meter.service.RegisterMeterCommand;
@@ -188,6 +189,13 @@ public class MeterServiceImpl implements MeterService {
 			log.info("Meter restored by a purchase: meterId={} from={} to={}", meterId, before, meter.getStatus());
 		}
 		return reconnected;
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public MeterDeviceView device(UUID meterId) {
+		Meter m = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
+		return new MeterDeviceView(m.getId(), m.getGatewayType().name(), m.getExternalDeviceId(), m.getStatus().name());
 	}
 
 	private boolean canRead(CurrentUser user, Meter meter) {

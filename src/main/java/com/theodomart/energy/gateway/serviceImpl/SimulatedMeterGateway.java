@@ -13,7 +13,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
@@ -21,9 +21,13 @@ import org.springframework.stereotype.Service;
  * memory and behaves like a prepaid meter's own firmware: it keeps a credit register and a relay, and applies a credit
  * push once however often it is retried. State is lost on restart and is not shared between instances: it is a
  * simulator, and the cloud balance on {@code meters} stays the record.
+ *
+ * <p>Off unless {@code meterpay.gateway.simulator.enabled} is true (DESIGN 17.8): on in {@code local} and
+ * {@code test}, and on the demo server, which has no real meters. A deployment with neither this nor a real gateway
+ * fails at startup, rather than silently simulating meters people pay for.
  */
 @Service
-@Profile({ "local", "test" })
+@ConditionalOnProperty(prefix = "meterpay.gateway.simulator", name = "enabled", havingValue = "true")
 public class SimulatedMeterGateway implements MeterGateway {
 
 	static final String GATEWAY_TYPE = "SIMULATED";

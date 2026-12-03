@@ -10,7 +10,6 @@ import com.theodomart.energy.gateway.service.RelayState;
 import com.theodomart.energy.gateway.serviceImpl.SimulatedMeterGateway.DeviceState;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -19,7 +18,7 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class SimulatedMeterGatewayTest {
 
@@ -129,25 +128,15 @@ class SimulatedMeterGatewayTest {
 		assertThat(gateway.state(meter).map(DeviceState::creditWh)).contains(10L * (1 + threads / 2));
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = { "local", "test" })
-	void theSimulatorRunsOnLocalAndTest(String profile) {
-		assertThat(gatewaysWithProfile(profile)).hasSize(1);
-	}
+	@Test
+	void theSimulatorRunsOnlyWhenSwitchedOn() {
+		ApplicationContextRunner runner = new ApplicationContextRunner().withUserConfiguration(SimulatedMeterGateway.class);
 
-	@ParameterizedTest
-	@ValueSource(strings = { "prod", "default" })
-	void theSimulatorDoesNotRunElsewhere(String profile) {
-		assertThat(gatewaysWithProfile(profile)).isEmpty();
-	}
-
-	private static Map<String, MeterGateway> gatewaysWithProfile(String profile) {
-		try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
-			context.getEnvironment().setActiveProfiles(profile);
-			context.register(SimulatedMeterGateway.class);
-			context.refresh();
-			return context.getBeansOfType(MeterGateway.class);
-		}
+		runner.withPropertyValues("meterpay.gateway.simulator.enabled=true")
+			.run(context -> assertThat(context).hasSingleBean(MeterGateway.class));
+		runner.withPropertyValues("meterpay.gateway.simulator.enabled=false")
+			.run(context -> assertThat(context).doesNotHaveBean(MeterGateway.class));
+		runner.run(context -> assertThat(context).as("off by default").doesNotHaveBean(MeterGateway.class));
 	}
 
 }

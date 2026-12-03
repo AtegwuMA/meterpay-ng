@@ -1,4 +1,14 @@
 meterpay:
+  gateway:
+    simulator:
+      enabled: true
+  vending:
+    credit-push:
+      # Only CreditPushIT runs the consumer: every cached context joining one group would split its partitions.
+      auto-startup: false
+      # Retries within a test's patience.
+      initial-interval: 100ms
+      max-interval: 500ms
   payment:
     paystack:
       # Not a real key. Tests never reach Paystack: the gateway is pointed at WireMock where it is exercised.

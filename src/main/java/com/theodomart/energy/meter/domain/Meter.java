@@ -162,7 +162,14 @@ public class Meter {
 	 * @throws IllegalStateTransitionException if {@link MeterStatus} does not allow the move
 	 */
 	public void transitionTo(MeterStatus target, Instant now) {
-		if (!status.canTransitionTo(target) || !leavesSuspensionCorrectly(target)) {
+		if (!leavesSuspensionCorrectly(target)) {
+			throw new IllegalStateTransitionException("meter", status, target);
+		}
+		move(target, now);
+	}
+
+	private void move(MeterStatus target, Instant now) {
+		if (!status.canTransitionTo(target)) {
 			throw new IllegalStateTransitionException("meter", status, target);
 		}
 		this.statusBeforeSuspension = target == MeterStatus.SUSPENDED ? status : null;
@@ -185,7 +192,10 @@ public class Meter {
 	}
 
 	/**
-	 * Returns the meter to the state it was suspended from.
+	 * Returns the meter to the state it was suspended from, unless its credit ran out meanwhile: a suspension leaves
+	 * the power on and readings keep deducting (DESIGN 17.9), so a meter suspended as ACTIVE or LOW_CREDIT with no
+	 * credit left resumes as CUTOFF. Only resume may make that move: {@link #transitionTo} still refuses anything but
+	 * the saved state, so no reading can take a meter out of SUSPENDED.
 	 *
 	 * @throws IllegalStateTransitionException if the meter is not suspended
 	 */
@@ -193,7 +203,9 @@ public class Meter {
 		if (status != MeterStatus.SUSPENDED) {
 			throw new IllegalStateTransitionException("Only a suspended meter can be resumed. This one is " + status + ".");
 		}
-		transitionTo(statusBeforeSuspension, now);
+		boolean hadCreditStates = statusBeforeSuspension == MeterStatus.ACTIVE
+				|| statusBeforeSuspension == MeterStatus.LOW_CREDIT;
+		move(hadCreditStates && creditBalanceWh <= 0 ? MeterStatus.CUTOFF : statusBeforeSuspension, now);
 	}
 
 	public UUID getId() {

@@ -75,6 +75,19 @@ meterpay:
   tariff:
     # Copied onto each new tariff version, so changing this never reprices an existing one (DESIGN 6.2).
     platform-fee-basis-points: ${TARIFF_PLATFORM_FEE_BASIS_POINTS:200}
+  gateway:
+    simulator:
+      # Off unless asked for (DESIGN 17.8). The demo server sets METER_SIMULATOR_ENABLED=true; a real deployment
+      # configures a real gateway instead, and starts with neither only to fail.
+      enabled: ${METER_SIMULATOR_ENABLED:false}
+  vending:
+    credit-push:
+      # DESIGN 8.2 step 5: a push the gateway could not take is retried with exponential backoff, about 4 minutes in
+      # all, then left CREDIT_PUSH_PENDING and logged as an error.
+      initial-interval: 1s
+      multiplier: 2
+      max-interval: 60s
+      max-retries: 8
 
 logging:
   pattern:

@@ -78,6 +78,13 @@ public interface MeterService {
 	 */
 	boolean restoreAfterPurchase(UUID meterId);
 
+	/**
+	 * How to reach the meter's device, for commands sent outside any request (M5-05).
+	 *
+	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
+	 */
+	MeterDeviceView device(UUID meterId);
+
 	/** The tenant's current tenancies, newest first, each with the unit's meter if it has one. */
 	List<TenantTenancyView> listTenancies(UUID tenantId);
 

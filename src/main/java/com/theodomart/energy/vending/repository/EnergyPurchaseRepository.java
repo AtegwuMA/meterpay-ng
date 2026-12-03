@@ -35,6 +35,8 @@ public interface EnergyPurchaseRepository extends Repository<EnergyPurchase, UUI
 
 	Optional<EnergyPurchase> findById(UUID id);
 
+	EnergyPurchase saveAndFlush(EnergyPurchase purchase);
+
 	Optional<EnergyPurchase> findByIdempotencyKey(String idempotencyKey);
 
 }
