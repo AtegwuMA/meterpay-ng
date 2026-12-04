@@ -4,7 +4,8 @@ meterpay:
       enabled: true
   vending:
     credit-push:
-      # Only CreditPushIT runs the consumer: every cached context joining one group would split its partitions.
+      # Only DeviceCommandIntegrationTest runs the consumer: every cached context joining one group would split its
+      # partitions.
       auto-startup: false
       # Retries within a test's patience.
       initial-interval: 100ms
@@ -14,6 +15,11 @@ meterpay:
       # Only TelemetryIT runs the consumer, for the same reason as the credit push.
       auto-startup: false
       retry-interval: 100ms
+    supply:
+      # Only DeviceCommandIntegrationTest runs the consumer, as for the credit push.
+      auto-startup: false
+      initial-interval: 100ms
+      max-interval: 500ms
   payment:
     paystack:
       # Not a real key. Tests never reach Paystack: the gateway is pointed at WireMock where it is exercised.

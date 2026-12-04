@@ -93,8 +93,9 @@ public interface MeterService {
 	Energy recordReading(UUID meterId, long registerWh, Instant readAt);
 
 	/**
-	 * Moves an ACTIVE meter at or below its low credit threshold to LOW_CREDIT and records {@code LowCredit} in the
-	 * outbox (DESIGN 7.2, 8.3 step 6). Call it after the reading's credit change.
+	 * Applies the credit rules after a reading's credit change (DESIGN 7.2, 8.3 step 6), writing the event to the
+	 * outbox: an ACTIVE or LOW_CREDIT meter with no credit left moves to CUTOFF ({@code MeterCutoff}), and an ACTIVE
+	 * meter at or below its threshold moves to LOW_CREDIT ({@code LowCredit}). A suspended meter keeps its state.
 	 *
 	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
 	 */

@@ -10,6 +10,7 @@ import com.theodomart.energy.meter.domain.GatewayType;
 import com.theodomart.energy.meter.domain.Meter;
 import com.theodomart.energy.meter.domain.MeterStatus;
 import com.theodomart.energy.meter.event.LowCredit;
+import com.theodomart.energy.meter.event.MeterCutoff;
 import com.theodomart.energy.meter.repository.MeterRepository;
 import com.theodomart.energy.meter.service.InstalledMeterView;
 import com.theodomart.energy.meter.service.MeterDeviceView;
@@ -138,8 +139,14 @@ public class MeterServiceImpl implements MeterService {
 	@Transactional
 	public MeterView resume(UUID landlordId, UUID meterId) {
 		Meter meter = ownedMeter(landlordId, meterId);
-		meter.resume(clock.instant());
+		Instant now = clock.instant();
+		meter.resume(now);
 		meters.flush();
+		if (meter.getStatus() == MeterStatus.CUTOFF) {
+			// The power stayed on through the suspension (DESIGN 17.9). Resuming into CUTOFF is a cutoff like any
+			// other, so the relay is opened the same way.
+			outbox.write(new MeterCutoff(meterId, meter.getUnitId(), meter.getCreditBalanceWh(), now));
+		}
 		log.info("Meter resumed: meterId={} landlordId={} to={}", meterId, landlordId, meter.getStatus());
 		return toView(meter);
 	}
@@ -230,6 +237,12 @@ public class MeterServiceImpl implements MeterService {
 	public void checkCreditThresholds(UUID meterId) {
 		Meter meter = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
 		Instant now = clock.instant();
+		if (meter.cutOffIfDue(now)) {
+			meters.saveAndFlush(meter);
+			outbox.write(new MeterCutoff(meterId, meter.getUnitId(), meter.getCreditBalanceWh(), now));
+			log.info("Meter cut off, no credit left: meterId={} creditWh={}", meterId, meter.getCreditBalanceWh());
+			return;
+		}
 		if (meter.enterLowCreditIfDue(now)) {
 			meters.saveAndFlush(meter);
 			outbox.write(new LowCredit(meterId, meter.getUnitId(), meter.getCreditBalanceWh(),

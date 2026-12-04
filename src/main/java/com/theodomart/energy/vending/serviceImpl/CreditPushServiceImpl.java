@@ -68,6 +68,14 @@ public class CreditPushServiceImpl implements CreditPushService {
 		boolean reconnect = meterWasCutOff && !"CUTOFF".equals(meter.status());
 		if (reconnect) {
 			gateway.setRelay(device, RelayState.CLOSED);
+			// A reading may have cut the meter off again, and the supply consumer opened the relay, while this command
+			// was on its way. The supply consumer checks the same way after opening, so the relay converges.
+			if ("CUTOFF".equals(meters.device(meter.meterId()).status())) {
+				gateway.setRelay(device, RelayState.OPEN);
+				reconnect = false;
+				log.info("Meter cut off again while being restored, relay opened: purchaseId={} meterId={}",
+						purchaseId, meter.meterId());
+			}
 		}
 
 		boolean marked = transactions.execute(status -> {

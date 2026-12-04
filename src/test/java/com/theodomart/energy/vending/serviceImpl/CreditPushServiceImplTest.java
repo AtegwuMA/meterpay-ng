@@ -97,6 +97,19 @@ class CreditPushServiceImplTest {
 	}
 
 	@Test
+	void aMeterCutOffAgainWhileBeingRestoredHasItsRelayOpenedAgain() {
+		when(meters.device(meter)).thenReturn(new MeterDeviceView(meter, "SIMULATED", null, "ACTIVE"),
+				new MeterDeviceView(meter, "SIMULATED", null, "CUTOFF"));
+
+		service.push(purchaseId, true);
+
+		InOrder order = inOrder(gateway, purchase);
+		order.verify(gateway).setRelay(device, RelayState.CLOSED);
+		order.verify(gateway).setRelay(device, RelayState.OPEN);
+		order.verify(purchase).markCreditPushed(NOW);
+	}
+
+	@Test
 	void anAlreadyPushedPurchaseIsSkipped() {
 		when(purchase.getStatus()).thenReturn(PurchaseStatus.CREDIT_PUSHED);
 

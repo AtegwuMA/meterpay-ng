@@ -367,6 +367,37 @@ class MeterTest {
 		assertThat(meter.enterLowCreditIfDue(NOW)).as("only once").isFalse();
 	}
 
+	@Test
+	void anActiveOrLowCreditMeterWithNoCreditLeftIsCutOffOnce() {
+		meterIn(MeterStatus.ACTIVE);
+		meter.changeCredit(Energy.ofWh(1), NOW);
+		assertThat(meter.cutOffIfDue(NOW)).isFalse();
+
+		meter.changeCredit(Energy.ofWh(-1), NOW);
+		assertThat(meter.cutOffIfDue(NOW.plusSeconds(5))).isTrue();
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.CUTOFF);
+		assertThat(meter.cutOffIfDue(NOW)).as("only once").isFalse();
+	}
+
+	@Test
+	void aLowCreditMeterThatGoesBelowZeroIsCutOff() {
+		meterIn(MeterStatus.LOW_CREDIT);
+		meter.changeCredit(Energy.ofWh(-250), NOW);
+
+		assertThat(meter.cutOffIfDue(NOW)).isTrue();
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.CUTOFF);
+	}
+
+	@Test
+	void aSuspendedMeterIsNotCutOffWhileSuspended() {
+		meterIn(MeterStatus.ACTIVE);
+		meter.suspend(NOW);
+		meter.changeCredit(Energy.ofWh(-100), NOW);
+
+		assertThat(meter.cutOffIfDue(NOW)).isFalse();
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.SUSPENDED);
+	}
+
 	private void meterIn(MeterStatus status) {
 		meter.transitionTo(MeterStatus.ACTIVE, NOW);
 		if (status != MeterStatus.ACTIVE) {

@@ -107,6 +107,12 @@ meterpay:
       retry-interval: 1s
       max-retries: 3
       max-clock-skew: PT5M
+    supply:
+      # M6-05: the relay command after a cutoff, retried like the credit push, about 4 minutes in all.
+      initial-interval: 1s
+      multiplier: 2
+      max-interval: 60s
+      max-retries: 8
 
 logging:
   pattern:

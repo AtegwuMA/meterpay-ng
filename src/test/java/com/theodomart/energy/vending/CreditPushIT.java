@@ -12,11 +12,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.theodomart.energy.IntegrationTest;
 import com.theodomart.energy.common.web.CorrelationIdFilter;
 import com.theodomart.energy.gateway.service.MeterDevice;
 import com.theodomart.energy.gateway.service.RelayState;
-import com.theodomart.energy.gateway.serviceImpl.SimulatedMeterGateway;
 import com.theodomart.energy.gateway.serviceImpl.SimulatedMeterGateway.DeviceState;
 import com.theodomart.energy.ledger.service.LedgerService;
 import java.time.Duration;
@@ -27,20 +25,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * A purchase reaches the meter's device through the outbox, Kafka and the credit push consumer (DESIGN 8.2 step 5).
- * The only test context that runs the consumer, so no other cached context takes its partitions.
  */
-@AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
-@TestPropertySource(properties = "meterpay.vending.credit-push.auto-startup=true")
-class CreditPushIT extends IntegrationTest {
+class CreditPushIT extends DeviceCommandIntegrationTest {
 
 	private static final Duration PATIENCE = Duration.ofSeconds(30);
 
@@ -49,9 +41,6 @@ class CreditPushIT extends IntegrationTest {
 	private final JdbcTemplate jdbc;
 
 	private final LedgerService ledger;
-
-	@MockitoSpyBean
-	private SimulatedMeterGateway gateway;
 
 	private PurchaseScenario s;
 

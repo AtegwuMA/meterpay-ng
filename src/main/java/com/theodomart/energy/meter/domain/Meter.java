@@ -172,6 +172,20 @@ public class Meter {
 	}
 
 	/**
+	 * An ACTIVE or LOW_CREDIT meter with no credit left moves to CUTOFF (DESIGN 7.2). Other states are left alone: a
+	 * suspended meter keeps its state and its power until it is resumed (17.9).
+	 *
+	 * @return true if the meter has just been cut off
+	 */
+	public boolean cutOffIfDue(Instant now) {
+		if ((status == MeterStatus.ACTIVE || status == MeterStatus.LOW_CREDIT) && creditBalanceWh <= 0) {
+			transitionTo(MeterStatus.CUTOFF, now);
+			return true;
+		}
+		return false;
+	}
+
+	/**
 	 * An ACTIVE meter whose credit is at or below its threshold moves to LOW_CREDIT (DESIGN 7.2). Any other state is
 	 * left alone: a suspended meter keeps its state until resumed, and the move back to ACTIVE is a purchase's.
 	 *
