@@ -1,8 +1,10 @@
 package com.theodomart.energy.telemetry.repository;
 
 import com.theodomart.energy.gateway.service.MeterReading;
+import com.theodomart.energy.telemetry.service.MeterReadingView;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -28,6 +30,17 @@ public class MeterReadingRepository {
 				ON CONFLICT (meter_id, read_at) DO NOTHING
 				""", reading.meterId(), reading.registerWh(), reading.voltageDv(), reading.powerW(),
 				reading.relayClosed(), Timestamp.from(reading.readAt()), Timestamp.from(receivedAt)) == 1;
+	}
+
+	/** The meter's readings in {@code [from, to)}, oldest first. The key's index serves both the filter and the order. */
+	public List<MeterReadingView> findBetween(UUID meterId, Instant from, Instant to) {
+		return jdbc.query("""
+				SELECT read_at, register_wh, voltage_dv, power_w, relay_closed FROM meter_readings
+				WHERE meter_id = ? AND read_at >= ? AND read_at < ?
+				ORDER BY read_at
+				""", (rs, row) -> new MeterReadingView(rs.getTimestamp("read_at").toInstant(), rs.getLong("register_wh"),
+				rs.getObject("voltage_dv", Integer.class), rs.getObject("power_w", Integer.class),
+				rs.getBoolean("relay_closed")), meterId, Timestamp.from(from), Timestamp.from(to));
 	}
 
 	/** Whether the meter has a reading taken after this instant. */

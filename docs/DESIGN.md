@@ -400,6 +400,7 @@ All endpoints under `/api/v1`. JSON. Pagination via `page` (default 0) and `size
 - `PUT /meters/{id}/unit` body: `unitId`. Repeating it for the same unit is a no-op. 409 if the unit already has a meter or the meter is on another unit.
 - `POST /buildings/{id}/tariffs` body: `rateKoboPerKwh`, optional `effectiveFrom` (default now), optional `planName` (used only by the building's first version, default `Standard`). `GET` returns versions newest first, each with an `active` flag. 409 if a version already starts at that moment.
 - `GET /meters/{id}`: a former tenant, another tenant and another landlord all get 404.
+- `GET /meters/{id}/readings` (M6-06): `from` and `to` are ISO-8601 instants, `from` included and `to` excluded. `to` defaults to now and `from` to a day before `to`. 400 if `from` is not before `to` or the range is longer than 31 days (about 44,600 readings at one a minute, so there is no paging). Returns `meterId`, the `from` and `to` used, and `readings` oldest first, each `readAt`, `registerWh`, `voltageDv`, `powerW` (both null if the device does not report them), `relayClosed`. Access as for `GET /meters/{id}`: the current tenant sees the meter's whole history in the range, readings from before their tenancy included.
 
 **Wallet and payments**
 | Method | Path | Role |
@@ -559,6 +560,7 @@ Not decided yet. Each one needs a decision before the point named in the last co
 
 | Question | Why it matters | Needed by |
 |---|---|---|
+| Should a tenant see readings from before their tenancy began? `GET /meters/{id}/readings` (M6-06) shows the meter's history to its current tenant, so a new tenant can see the previous occupant's usage pattern. Tenancies start on a date, not an instant, so a cut at the start would need a rule for the move-in day. | Privacy of former tenants. | Before real tenants use the API |
 | Should there be a `GET /meters` for landlords? | A landlord cannot list their meters without knowing the ids. | Landlord dashboard |
 | Should invite codes be HMAC-hashed with a server secret? | About 49 bits under plain SHA-256 could be brute-forced offline from a leaked table inside the 7-day window. | Before launch |
 | Should concurrent refreshes get a short grace window? | A mobile client that retries on a bad connection is treated as reuse and logged out. | Mobile client testing |

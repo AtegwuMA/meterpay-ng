@@ -158,7 +158,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
 - [x] **M6-05 Cloud cutoff and restore.** At zero: CUTOFF state, `setRelay(OPEN)`, event. Purchase restores (wired to M5-05).
   - Done when: `CutoffIT.meterIsCutOffAtZeroAndRestoredAfterPurchase` passes.
   - Commit: `feat(telemetry): cut off supply at zero credit and restore on purchase`
-- [ ] **M6-06 Readings endpoint.** `GET /meters/{id}/readings?from&to` with max range 31 days.
+- [x] **M6-06 Readings endpoint.** `GET /meters/{id}/readings?from&to` with max range 31 days.
   - Commit: `feat(telemetry): expose meter readings history`
 - [ ] **M6-07 ADR-0006.**
   - Commit: `docs(adr): record two-layer credit enforcement`
