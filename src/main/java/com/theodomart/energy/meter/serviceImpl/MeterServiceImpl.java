@@ -139,14 +139,9 @@ public class MeterServiceImpl implements MeterService {
 	@Transactional
 	public MeterView resume(UUID landlordId, UUID meterId) {
 		Meter meter = ownedMeter(landlordId, meterId);
-		Instant now = clock.instant();
-		meter.resume(now);
+		// No relay command (DESIGN 17.9): a meter resuming into CUTOFF had its relay opened when its credit ran out.
+		meter.resume(clock.instant());
 		meters.flush();
-		if (meter.getStatus() == MeterStatus.CUTOFF) {
-			// The power stayed on through the suspension (DESIGN 17.9). Resuming into CUTOFF is a cutoff like any
-			// other, so the relay is opened the same way.
-			outbox.write(new MeterCutoff(meterId, meter.getUnitId(), meter.getCreditBalanceWh(), now));
-		}
 		log.info("Meter resumed: meterId={} landlordId={} to={}", meterId, landlordId, meter.getStatus());
 		return toView(meter);
 	}
@@ -234,13 +229,22 @@ public class MeterServiceImpl implements MeterService {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public void checkCreditThresholds(UUID meterId) {
+	public void checkCreditThresholds(UUID meterId, Energy deducted) {
 		Meter meter = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
 		Instant now = clock.instant();
 		if (meter.cutOffIfDue(now)) {
 			meters.saveAndFlush(meter);
 			outbox.write(new MeterCutoff(meterId, meter.getUnitId(), meter.getCreditBalanceWh(), now));
 			log.info("Meter cut off, no credit left: meterId={} creditWh={}", meterId, meter.getCreditBalanceWh());
+			return;
+		}
+		boolean creditJustRanOut = meter.getCreditBalanceWh() <= 0 && meter.getCreditBalanceWh() + deducted.wh() > 0;
+		if (meter.getStatus() == MeterStatus.SUSPENDED && creditJustRanOut && !meter.supplyAllowed()) {
+			// DESIGN 17.9: the state stays SUSPENDED, but the zero-credit cutoff still applies to the supply. Written
+			// once, as the credit runs out, not on every reading after.
+			outbox.write(new MeterCutoff(meterId, meter.getUnitId(), meter.getCreditBalanceWh(), now));
+			log.info("Suspended meter out of credit, supply to be cut: meterId={} creditWh={}", meterId,
+					meter.getCreditBalanceWh());
 			return;
 		}
 		if (meter.enterLowCreditIfDue(now)) {
@@ -256,7 +260,8 @@ public class MeterServiceImpl implements MeterService {
 	@Transactional(readOnly = true)
 	public MeterDeviceView device(UUID meterId) {
 		Meter m = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
-		return new MeterDeviceView(m.getId(), m.getGatewayType().name(), m.getExternalDeviceId(), m.getStatus().name());
+		return new MeterDeviceView(m.getId(), m.getGatewayType().name(), m.getExternalDeviceId(), m.getStatus().name(),
+				m.supplyAllowed());
 	}
 
 	@Override

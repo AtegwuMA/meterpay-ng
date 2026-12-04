@@ -173,7 +173,7 @@ public class Meter {
 
 	/**
 	 * An ACTIVE or LOW_CREDIT meter with no credit left moves to CUTOFF (DESIGN 7.2). Other states are left alone: a
-	 * suspended meter keeps its state and its power until it is resumed (17.9).
+	 * suspended meter keeps its state, and {@link #supplyAllowed()} says whether its power should be cut (17.9).
 	 *
 	 * @return true if the meter has just been cut off
 	 */
@@ -183,6 +183,20 @@ public class Meter {
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Whether the relay should be closed (DESIGN 7.2, 17.9). Not for a CUTOFF or DECOMMISSIONED meter. A suspension
+	 * leaves the power as it was, but the zero-credit cutoff still applies: a meter suspended while cut off, or
+	 * suspended with credit that has run out since, has no supply either.
+	 */
+	public boolean supplyAllowed() {
+		return switch (status) {
+			case CUTOFF, DECOMMISSIONED -> false;
+			case SUSPENDED -> statusBeforeSuspension != MeterStatus.CUTOFF && !(creditBalanceWh <= 0
+					&& (statusBeforeSuspension == MeterStatus.ACTIVE || statusBeforeSuspension == MeterStatus.LOW_CREDIT));
+			default -> true;
+		};
 	}
 
 	/**

@@ -42,6 +42,35 @@ class SupplyServiceImplTest {
 	}
 
 	@Test
+	void aSuspendedMeterOutOfCreditHasItsRelayOpenedAndStaysSuspended() {
+		MeterDeviceView suspendedWithoutCredit = new MeterDeviceView(meter, "SIMULATED", null, "SUSPENDED", false);
+		when(meters.device(meter)).thenReturn(suspendedWithoutCredit);
+
+		service.cutOff(meter);
+
+		verify(gateway).setRelay(device, RelayState.OPEN);
+		verify(gateway, never()).setRelay(device, RelayState.CLOSED);
+	}
+
+	@Test
+	void aSuspendedMeterWithCreditKeepsItsPower() {
+		when(meters.device(meter)).thenReturn(new MeterDeviceView(meter, "SIMULATED", null, "SUSPENDED", true));
+
+		service.cutOff(meter);
+
+		verifyNoInteractions(gateway);
+	}
+
+	@Test
+	void aDecommissionedMeterIsLeftAlone() {
+		meterIs("DECOMMISSIONED");
+
+		service.cutOff(meter);
+
+		verifyNoInteractions(gateway);
+	}
+
+	@Test
 	void aMeterRestoredBeforeTheEventArrivedIsLeftAlone() {
 		meterIs("ACTIVE");
 
@@ -82,9 +111,14 @@ class SupplyServiceImplTest {
 	private void meterIs(String first, String... then) {
 		MeterDeviceView[] later = new MeterDeviceView[then.length];
 		for (int i = 0; i < then.length; i++) {
-			later[i] = new MeterDeviceView(meter, "SIMULATED", null, then[i]);
+			later[i] = view(then[i]);
 		}
-		when(meters.device(meter)).thenReturn(new MeterDeviceView(meter, "SIMULATED", null, first), later);
+		when(meters.device(meter)).thenReturn(view(first), later);
+	}
+
+	private MeterDeviceView view(String status) {
+		return new MeterDeviceView(meter, "SIMULATED", null, status,
+				!"CUTOFF".equals(status) && !"DECOMMISSIONED".equals(status));
 	}
 
 }

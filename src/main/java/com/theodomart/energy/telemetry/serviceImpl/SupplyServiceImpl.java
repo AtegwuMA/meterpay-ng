@@ -17,7 +17,7 @@ public class SupplyServiceImpl implements SupplyService {
 
 	private static final Logger log = LoggerFactory.getLogger(SupplyServiceImpl.class);
 
-	private static final String CUTOFF = "CUTOFF";
+	private static final String DECOMMISSIONED = "DECOMMISSIONED";
 
 	private final MeterService meters;
 
@@ -31,9 +31,10 @@ public class SupplyServiceImpl implements SupplyService {
 	@Override
 	public void cutOff(UUID meterId) {
 		MeterDeviceView meter = meters.device(meterId);
-		if (!CUTOFF.equals(meter.status())) {
+		if (meter.supplyAllowed() || DECOMMISSIONED.equals(meter.status())) {
 			// A purchase restored it before this event arrived, and its credit push closes the relay.
-			log.info("Cutoff skipped, meter no longer cut off: meterId={} status={}", meterId, meter.status());
+			log.info("Cutoff skipped, meter has supply again or is gone: meterId={} status={}", meterId,
+					meter.status());
 			return;
 		}
 		MeterDevice device = new MeterDevice(meter.meterId(), meter.gatewayType(), meter.externalDeviceId());
@@ -41,10 +42,11 @@ public class SupplyServiceImpl implements SupplyService {
 
 		// A purchase may have restored the meter, and its push closed the relay, while this command was on its way.
 		// The credit push checks the same way after closing, so the relay converges on the state the cloud has.
-		String now = meters.device(meterId).status();
-		if (!CUTOFF.equals(now) && !"DECOMMISSIONED".equals(now)) {
+		MeterDeviceView now = meters.device(meterId);
+		if (now.supplyAllowed()) {
 			gateway.setRelay(device, RelayState.CLOSED);
-			log.info("Meter restored while being cut off, relay closed again: meterId={} status={}", meterId, now);
+			log.info("Meter restored while being cut off, relay closed again: meterId={} status={}", meterId,
+					now.status());
 			return;
 		}
 		log.info("Meter supply cut off, relay open: meterId={}", meterId);

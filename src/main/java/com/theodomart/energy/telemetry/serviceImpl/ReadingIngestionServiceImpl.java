@@ -102,7 +102,7 @@ public class ReadingIngestionServiceImpl implements ReadingIngestionService {
 			credits.apply(new CreditChangeCommand(reading.meterId(), CreditEntryType.CONSUMPTION,
 					Energy.ZERO.subtract(consumed), referenceFor(reading)));
 		}
-		meters.checkCreditThresholds(reading.meterId());
+		meters.checkCreditThresholds(reading.meterId(), consumed);
 	}
 
 	/**

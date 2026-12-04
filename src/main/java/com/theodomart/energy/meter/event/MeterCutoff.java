@@ -5,8 +5,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A meter moved to CUTOFF, so its relay must be opened (DESIGN 7.2, 8.3 step 6): its credit ran out, or it was
- * resumed with none left (17.9). The supply consumer opens the relay unless a purchase has restored the meter by then.
+ * A meter's supply must be cut (DESIGN 7.2, 8.3 step 6): it moved to CUTOFF, or it is SUSPENDED and its credit
+ * has run out, which keeps it SUSPENDED (17.9). The supply consumer opens the relay unless a purchase has restored the meter by then.
  */
 public record MeterCutoff(UUID meterId, UUID unitId, long creditBalanceWh, Instant occurredAt) implements DomainEvent {
 

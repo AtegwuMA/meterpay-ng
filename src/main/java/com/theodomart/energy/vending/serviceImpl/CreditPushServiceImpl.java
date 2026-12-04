@@ -65,12 +65,12 @@ public class CreditPushServiceImpl implements CreditPushService {
 		gateway.pushCredit(device, Energy.ofWh(purchase.getEnergyWh()), purchaseId);
 		// Close the relay only if this purchase brought the meter back, and it has not been cut off again since: a
 		// late push must not restore power that a newer cutoff removed.
-		boolean reconnect = meterWasCutOff && !"CUTOFF".equals(meter.status());
+		boolean reconnect = meterWasCutOff && meter.supplyAllowed();
 		if (reconnect) {
 			gateway.setRelay(device, RelayState.CLOSED);
 			// A reading may have cut the meter off again, and the supply consumer opened the relay, while this command
 			// was on its way. The supply consumer checks the same way after opening, so the relay converges.
-			if ("CUTOFF".equals(meters.device(meter.meterId()).status())) {
+			if (!meters.device(meter.meterId()).supplyAllowed()) {
 				gateway.setRelay(device, RelayState.OPEN);
 				reconnect = false;
 				log.info("Meter cut off again while being restored, relay opened: purchaseId={} meterId={}",

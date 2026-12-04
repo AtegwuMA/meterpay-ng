@@ -8,16 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.gateway.service.MeterReading;
 import com.theodomart.energy.gateway.service.RelayState;
 import com.theodomart.energy.gateway.serviceImpl.SimulatedMeterGateway.DeviceState;
 import com.theodomart.energy.ledger.service.LedgerService;
 import com.theodomart.energy.telemetry.service.IngestOutcome;
 import com.theodomart.energy.telemetry.service.ReadingIngestionService;
-import com.theodomart.energy.vending.service.CreditChangeCommand;
-import com.theodomart.energy.vending.service.CreditEntryType;
-import com.theodomart.energy.vending.service.MeterCreditService;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -27,8 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Credit enforcement at zero (DESIGN 7.2, M6-05): the cloud cuts the meter off, the supply consumer opens its relay,
@@ -44,25 +38,18 @@ class CutoffIT extends DeviceCommandIntegrationTest {
 
 	private final LedgerService ledger;
 
-	private final MeterCreditService credits;
-
 	private final ReadingIngestionService readings;
-
-	private final TransactionTemplate transactions;
 
 	private PurchaseScenario s;
 
 	private UUID meter;
 
 	@Autowired
-	CutoffIT(MockMvc mvc, JdbcTemplate jdbc, LedgerService ledger, MeterCreditService credits,
-			ReadingIngestionService readings, PlatformTransactionManager transactionManager) {
+	CutoffIT(MockMvc mvc, JdbcTemplate jdbc, LedgerService ledger, ReadingIngestionService readings) {
 		this.mvc = mvc;
 		this.jdbc = jdbc;
 		this.ledger = ledger;
-		this.credits = credits;
 		this.readings = readings;
-		this.transactions = new TransactionTemplate(transactionManager);
 	}
 
 	@BeforeEach
@@ -103,31 +90,40 @@ class CutoffIT extends DeviceCommandIntegrationTest {
 	}
 
 	/**
-	 * A suspension leaves the power on and readings keep deducting (DESIGN 17.9), so a meter can run out of credit
-	 * while suspended. Resuming it to ACTIVE would give free power: it resumes to CUTOFF instead, and is cut off.
+	 * A suspension leaves the power on and readings keep deducting, but the zero-credit cutoff still applies (DESIGN
+	 * 17.9): the relay opens as the credit runs out and the meter stays SUSPENDED. Resuming it to ACTIVE would give
+	 * free power, so it resumes to CUTOFF, with no relay command of its own.
 	 */
 	@Test
 	void creditExhaustedWhileSuspendedResumesToCutoff() throws Exception {
 		UUID purchase = buy("buy-1", 100_000);
 		awaitPurchase(purchase, "CREDIT_PUSHED");
 		long credit = creditWh();
+		Instant start = Instant.now().minusSeconds(120).truncatedTo(ChronoUnit.MILLIS);
+		readings.ingest(reading(10_000, start));
 
 		mvc.perform(authorised(post("/api/v1/meters/" + s.meter + "/suspend"), s.landlord))
 			.andExpect(status().isOk());
-		transactions.executeWithoutResult(tx -> credits.apply(new CreditChangeCommand(meter,
-				CreditEntryType.CONSUMPTION, Energy.ofWh(-(credit + 120)), UUID.randomUUID())));
-		assertThat(gateway.state(meter).map(DeviceState::relay)).as("the power stays on while suspended")
+		readings.ingest(reading(10_000 + credit - 5, start.plusSeconds(30)));
+		assertThat(gateway.state(meter).map(DeviceState::relay)).as("the power stays on while there is credit")
 			.contains(RelayState.CLOSED);
+		readings.ingest(reading(10_000 + credit + 120, start.plusSeconds(60)));
+
+		assertThat(meterStatus()).isEqualTo("SUSPENDED");
+		assertThat(cutoffEvents()).isEqualTo(1);
+		await().atMost(PATIENCE)
+			.untilAsserted(() -> assertThat(gateway.state(meter).map(DeviceState::relay)).contains(RelayState.OPEN));
+		readings.ingest(reading(10_000 + credit + 150, start.plusSeconds(90)));
+		assertThat(cutoffEvents()).as("cut once, as the credit runs out").isEqualTo(1);
 
 		mvc.perform(authorised(post("/api/v1/meters/" + s.meter + "/resume"), s.landlord))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("CUTOFF"))
-			.andExpect(jsonPath("$.creditBalanceWh").value(-120));
+			.andExpect(jsonPath("$.creditBalanceWh").value(-150));
 		assertThat(jdbc.queryForObject("SELECT status_before_suspension FROM meters WHERE id = ?", String.class, meter))
 			.isNull();
-		assertThat(cutoffEvents()).isEqualTo(1);
-		await().atMost(PATIENCE)
-			.untilAsserted(() -> assertThat(gateway.state(meter).map(DeviceState::relay)).contains(RelayState.OPEN));
+		assertThat(cutoffEvents()).as("no relay command on resume").isEqualTo(1);
+		assertThat(gateway.state(meter).map(DeviceState::relay)).contains(RelayState.OPEN);
 	}
 
 	private MeterReading reading(long registerWh, Instant readAt) {

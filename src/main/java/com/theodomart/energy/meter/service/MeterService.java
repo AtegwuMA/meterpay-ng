@@ -94,12 +94,15 @@ public interface MeterService {
 
 	/**
 	 * Applies the credit rules after a reading's credit change (DESIGN 7.2, 8.3 step 6), writing the event to the
-	 * outbox: an ACTIVE or LOW_CREDIT meter with no credit left moves to CUTOFF ({@code MeterCutoff}), and an ACTIVE
-	 * meter at or below its threshold moves to LOW_CREDIT ({@code LowCredit}). A suspended meter keeps its state.
+	 * outbox: an ACTIVE or LOW_CREDIT meter with no credit left moves to CUTOFF ({@code MeterCutoff}); a suspended
+	 * meter whose credit has just run out keeps its state but gets {@code MeterCutoff} too (17.9); an ACTIVE meter at
+	 * or below its threshold moves to LOW_CREDIT ({@code LowCredit}).
+	 *
+	 * @param deducted what the reading took off the credit, so a suspended meter is cut once, as its credit runs out
 	 *
 	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
 	 */
-	void checkCreditThresholds(UUID meterId);
+	void checkCreditThresholds(UUID meterId, Energy deducted);
 
 	/**
 	 * How to reach the meter's device, for commands sent outside any request (M5-05).

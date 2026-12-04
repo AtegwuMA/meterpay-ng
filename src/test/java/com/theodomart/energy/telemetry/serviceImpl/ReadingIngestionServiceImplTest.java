@@ -83,7 +83,7 @@ class ReadingIngestionServiceImplTest {
 		order.verify(credits)
 			.apply(new CreditChangeCommand(meter, CreditEntryType.CONSUMPTION, Energy.ofWh(-140),
 					ReadingIngestionServiceImpl.referenceFor(reading)));
-		order.verify(meters).checkCreditThresholds(meter);
+		order.verify(meters).checkCreditThresholds(meter, Energy.ofWh(140));
 	}
 
 	@Test
@@ -95,7 +95,7 @@ class ReadingIngestionServiceImplTest {
 		service.ingest(reading);
 
 		verifyNoInteractions(credits);
-		verify(meters).checkCreditThresholds(meter);
+		verify(meters).checkCreditThresholds(meter, Energy.ZERO);
 	}
 
 	@Test

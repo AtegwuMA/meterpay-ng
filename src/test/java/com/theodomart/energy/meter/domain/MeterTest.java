@@ -389,6 +389,27 @@ class MeterTest {
 	}
 
 	@Test
+	void theSupplyIsOffWhenCutOffOrSuspendedWithoutCredit() {
+		meterIn(MeterStatus.ACTIVE);
+		meter.changeCredit(Energy.ofWh(100), NOW);
+		assertThat(meter.supplyAllowed()).isTrue();
+
+		meter.suspend(NOW);
+		assertThat(meter.supplyAllowed()).as("a suspension leaves the power on").isTrue();
+		meter.changeCredit(Energy.ofWh(-100), NOW);
+		assertThat(meter.supplyAllowed()).as("but not past the credit").isFalse();
+
+		meter.resume(NOW);
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.CUTOFF);
+		assertThat(meter.supplyAllowed()).isFalse();
+		meter.suspend(NOW);
+		meter.changeCredit(Energy.ofWh(500), NOW);
+		assertThat(meter.supplyAllowed()).as("suspended while cut off").isFalse();
+		meter.transitionTo(MeterStatus.DECOMMISSIONED, NOW);
+		assertThat(meter.supplyAllowed()).isFalse();
+	}
+
+	@Test
 	void aSuspendedMeterIsNotCutOffWhileSuspended() {
 		meterIn(MeterStatus.ACTIVE);
 		meter.suspend(NOW);

@@ -98,8 +98,7 @@ class CreditPushServiceImplTest {
 
 	@Test
 	void aMeterCutOffAgainWhileBeingRestoredHasItsRelayOpenedAgain() {
-		when(meters.device(meter)).thenReturn(new MeterDeviceView(meter, "SIMULATED", null, "ACTIVE"),
-				new MeterDeviceView(meter, "SIMULATED", null, "CUTOFF"));
+		when(meters.device(meter)).thenReturn(view("ACTIVE"), view("CUTOFF"));
 
 		service.push(purchaseId, true);
 
@@ -156,7 +155,12 @@ class CreditPushServiceImplTest {
 	}
 
 	private void meterIs(String status) {
-		when(meters.device(meter)).thenReturn(new MeterDeviceView(meter, "SIMULATED", null, status));
+		when(meters.device(meter)).thenReturn(view(status));
+	}
+
+	private MeterDeviceView view(String status) {
+		return new MeterDeviceView(meter, "SIMULATED", null, status,
+				!"CUTOFF".equals(status) && !"DECOMMISSIONED".equals(status));
 	}
 
 }
