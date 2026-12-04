@@ -192,13 +192,21 @@ class TenantTenanciesIT extends IntegrationTest {
 		mvc.perform(get(TENANCIES)).andExpect(status().isUnauthorized());
 	}
 
+	/**
+	 * The statistics count every statement of the session factory, so a background job that runs during the call
+	 * (the outbox relay polls every second) adds its own. The fewest of a few samples is the call's own count.
+	 */
 	private long statementsToList(UUID tenantId) {
 		Statistics statistics = entityManagers.unwrap(SessionFactory.class).getStatistics();
 		statistics.setStatisticsEnabled(true);
 		try {
-			statistics.clear();
-			meters.listTenancies(tenantId);
-			return statistics.getPrepareStatementCount();
+			long fewest = Long.MAX_VALUE;
+			for (int sample = 0; sample < 3; sample++) {
+				statistics.clear();
+				meters.listTenancies(tenantId);
+				fewest = Math.min(fewest, statistics.getPrepareStatementCount());
+			}
+			return fewest;
 		}
 		finally {
 			statistics.setStatisticsEnabled(false);
