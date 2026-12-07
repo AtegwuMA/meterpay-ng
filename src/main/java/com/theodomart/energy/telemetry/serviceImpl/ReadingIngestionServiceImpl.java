@@ -7,6 +7,7 @@ import com.theodomart.energy.telemetry.config.ReadingIngestionProperties;
 import com.theodomart.energy.telemetry.repository.MeterReadingRepository;
 import com.theodomart.energy.telemetry.service.IngestOutcome;
 import com.theodomart.energy.telemetry.service.ReadingIngestionService;
+import com.theodomart.energy.telemetry.service.SettlementService;
 import com.theodomart.energy.vending.service.CreditChangeCommand;
 import com.theodomart.energy.vending.service.CreditEntryType;
 import com.theodomart.energy.vending.service.MeterCreditService;
@@ -40,6 +41,8 @@ public class ReadingIngestionServiceImpl implements ReadingIngestionService {
 
 	private final MeterCreditService credits;
 
+	private final SettlementService settlements;
+
 	private final ReadingIngestionProperties properties;
 
 	private final Clock clock;
@@ -49,10 +52,12 @@ public class ReadingIngestionServiceImpl implements ReadingIngestionService {
 	private final Timer lag;
 
 	public ReadingIngestionServiceImpl(MeterReadingRepository readings, MeterService meters,
-			MeterCreditService credits, ReadingIngestionProperties properties, Clock clock, MeterRegistry registry) {
+			MeterCreditService credits, SettlementService settlements, ReadingIngestionProperties properties, Clock clock,
+			MeterRegistry registry) {
 		this.readings = readings;
 		this.meters = meters;
 		this.credits = credits;
+		this.settlements = settlements;
 		this.properties = properties;
 		this.clock = clock;
 		for (IngestOutcome outcome : IngestOutcome.values()) {
@@ -103,6 +108,9 @@ public class ReadingIngestionServiceImpl implements ReadingIngestionService {
 					Energy.ZERO.subtract(consumed), referenceFor(reading)));
 		}
 		meters.checkCreditThresholds(reading.meterId(), consumed);
+		// DESIGN 17.10: a tenancy that ended is settled on this reading if it is the final one, after its consumption
+		// was billed to the tenant.
+		settlements.settleIfFinal(reading);
 	}
 
 	/**

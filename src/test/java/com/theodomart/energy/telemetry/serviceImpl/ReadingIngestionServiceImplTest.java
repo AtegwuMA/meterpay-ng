@@ -16,6 +16,7 @@ import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.telemetry.config.ReadingIngestionProperties;
 import com.theodomart.energy.telemetry.repository.MeterReadingRepository;
 import com.theodomart.energy.telemetry.service.IngestOutcome;
+import com.theodomart.energy.telemetry.service.SettlementService;
 import com.theodomart.energy.vending.service.CreditChangeCommand;
 import com.theodomart.energy.vending.service.CreditEntryType;
 import com.theodomart.energy.vending.service.MeterCreditService;
@@ -39,9 +40,12 @@ class ReadingIngestionServiceImplTest {
 
 	private final MeterCreditService credits = mock();
 
+	private final SettlementService settlements = mock();
+
 	private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
 	private final ReadingIngestionServiceImpl service = new ReadingIngestionServiceImpl(readings, meters, credits,
+			settlements,
 			new ReadingIngestionProperties(Duration.ofSeconds(1), 3, Duration.ofMinutes(5)),
 			Clock.fixed(NOW, ZoneOffset.UTC), registry);
 
@@ -67,7 +71,7 @@ class ReadingIngestionServiceImplTest {
 
 		assertThat(service.ingest(reading)).isEqualTo(IngestOutcome.LATE);
 		assertThat(counted("late")).isEqualTo(1);
-		verifyNoInteractions(meters, credits);
+		verifyNoInteractions(meters, credits, settlements);
 	}
 
 	@Test
@@ -84,6 +88,7 @@ class ReadingIngestionServiceImplTest {
 			.apply(new CreditChangeCommand(meter, CreditEntryType.CONSUMPTION, Energy.ofWh(-140),
 					ReadingIngestionServiceImpl.referenceFor(reading)));
 		order.verify(meters).checkCreditThresholds(meter, Energy.ofWh(140));
+		verify(settlements).settleIfFinal(reading);
 	}
 
 	@Test
@@ -116,7 +121,7 @@ class ReadingIngestionServiceImplTest {
 
 		assertThat(service.ingest(reading)).isEqualTo(IngestOutcome.DUPLICATE);
 		verify(readings, never()).hasReadingAfter(any(), any());
-		verifyNoInteractions(meters, credits);
+		verifyNoInteractions(meters, credits, settlements);
 		assertThat(counted("duplicate")).isEqualTo(1);
 	}
 

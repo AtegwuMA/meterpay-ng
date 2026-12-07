@@ -28,6 +28,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -185,6 +186,18 @@ public class MeterServiceImpl implements MeterService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public MeterView lockForPurchase(UUID meterId) {
 		return toView(meters.findByIdForUpdate(meterId).orElseThrow(() -> notFound(meterId)));
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<MeterView> findOnUnit(UUID unitId) {
+		return meters.findByUnitId(unitId).map(MeterServiceImpl::toView);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public MeterView lockForSettlement(UUID meterId) {
+		return lockForPurchase(meterId);
 	}
 
 	@Override

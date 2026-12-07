@@ -8,12 +8,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * The one test context that runs the consumers commanding meters: the credit push (DESIGN 8.2 step 5) and the
- * supply after a cutoff (M6-05). Every test of them shares it. A second context running the same consumer groups
+ * supply after a cutoff (M6-05) and the settlement at tenancy end (M6-08). Every test of them shares it. A second context running the same consumer groups
  * would take some of their partitions, and command its own simulator instead of the one the test looks at.
  */
 @AutoConfigureMockMvc
 @TestPropertySource(properties = { "meterpay.vending.credit-push.auto-startup=true",
-		"meterpay.telemetry.supply.auto-startup=true" })
+		"meterpay.telemetry.supply.auto-startup=true", "meterpay.telemetry.settlement.auto-startup=true" })
 public abstract class DeviceCommandIntegrationTest extends IntegrationTest {
 
 	@MockitoSpyBean

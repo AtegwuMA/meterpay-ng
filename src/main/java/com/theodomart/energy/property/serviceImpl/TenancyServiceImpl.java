@@ -3,10 +3,12 @@ package com.theodomart.energy.property.serviceImpl;
 import com.theodomart.energy.common.error.DuplicateResourceException;
 import com.theodomart.energy.common.error.ResourceNotFoundException;
 import com.theodomart.energy.common.persistence.ConstraintViolations;
+import com.theodomart.energy.outbox.service.OutboxWriter;
 import com.theodomart.energy.property.domain.InviteCode;
 import com.theodomart.energy.property.domain.Tenancy;
 import com.theodomart.energy.property.domain.TenancyStatus;
 import com.theodomart.energy.property.domain.TenantInvite;
+import com.theodomart.energy.property.event.TenancyEnded;
 import com.theodomart.energy.property.repository.TenancyRepository;
 import com.theodomart.energy.property.repository.TenantInviteRepository;
 import com.theodomart.energy.property.service.ActiveTenancy;
@@ -47,13 +49,16 @@ public class TenancyServiceImpl implements TenancyService {
 
 	private final OwnershipService ownership;
 
+	private final OutboxWriter outbox;
+
 	private final Clock clock;
 
 	public TenancyServiceImpl(TenantInviteRepository invites, TenancyRepository tenancies, OwnershipService ownership,
-			Clock clock) {
+			OutboxWriter outbox, Clock clock) {
 		this.invites = invites;
 		this.tenancies = tenancies;
 		this.ownership = ownership;
+		this.outbox = outbox;
 		this.clock = clock;
 	}
 
@@ -125,6 +130,9 @@ public class TenancyServiceImpl implements TenancyService {
 		tenancy.end(today(now), now);
 		// Flush now so a concurrent change surfaces here as an optimistic lock failure (409).
 		tenancies.flush();
+		// The meter is settled from this event (DESIGN 17.10): the tenant's unused credit is refunded after the final
+		// reading, outside this request.
+		outbox.write(new TenancyEnded(tenancy.getId(), unitId, tenancy.getTenantId(), landlordId, now));
 		log.info("Tenancy ended: tenancyId={} unitId={}", tenancy.getId(), unitId);
 		return toView(tenancy);
 	}

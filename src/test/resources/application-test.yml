@@ -15,6 +15,11 @@ meterpay:
       # Only TelemetryIT runs the consumer, for the same reason as the credit push.
       auto-startup: false
       retry-interval: 100ms
+    settlement:
+      # Only DeviceCommandIntegrationTest runs the consumer, as for the credit push. The timeout job is called by the
+      # test that needs it, so its schedule is out of the way.
+      auto-startup: false
+      check-interval: PT1H
     supply:
       # Only DeviceCommandIntegrationTest runs the consumer, as for the credit push.
       auto-startup: false

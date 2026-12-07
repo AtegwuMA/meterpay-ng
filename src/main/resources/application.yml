@@ -107,6 +107,10 @@ meterpay:
       retry-interval: 1s
       max-retries: 3
       max-clock-skew: PT5M
+    settlement:
+      # DESIGN 17.10: with no final reading 6 hours after a tenancy ended, settle on the last known reading.
+      timeout: PT6H
+      check-interval: PT5M
     supply:
       # M6-05: the relay command after a cutoff, retried like the credit push, about 4 minutes in all.
       initial-interval: 1s

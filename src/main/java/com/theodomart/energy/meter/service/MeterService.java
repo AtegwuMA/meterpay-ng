@@ -4,6 +4,7 @@ import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.security.service.CurrentUser;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface MeterService {
@@ -103,6 +104,18 @@ public interface MeterService {
 	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
 	 */
 	void checkCreditThresholds(UUID meterId, Energy deducted);
+
+	/** The meter on the unit, if it has one (unit_id is unique on meters). No access check: for settlement only. */
+	Optional<MeterView> findOnUnit(UUID unitId);
+
+	/**
+	 * Locks the meter row until the caller's transaction ends and returns it as it is now, so a settlement and a
+	 * reading or purchase of the same meter take turns (M6-08). No access check.
+	 *
+	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
+	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+	 */
+	MeterView lockForSettlement(UUID meterId);
 
 	/**
 	 * How to reach the meter's device, for commands sent outside any request (M5-05).

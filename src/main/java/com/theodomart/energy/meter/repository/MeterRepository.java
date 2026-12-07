@@ -17,6 +17,8 @@ public interface MeterRepository extends JpaRepository<Meter, UUID> {
 
 	List<Meter> findByUnitIdIn(Collection<UUID> unitIds);
 
+	Optional<Meter> findByUnitId(UUID unitId);
+
 	List<Meter> findByGatewayTypeAndUnitIdIsNotNullAndStatusNot(GatewayType gatewayType, MeterStatus status);
 
 	/** SELECT ... FOR UPDATE: held until the caller's transaction ends. */
