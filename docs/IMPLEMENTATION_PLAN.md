@@ -160,7 +160,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(telemetry): cut off supply at zero credit and restore on purchase`
 - [x] **M6-06 Readings endpoint.** `GET /meters/{id}/readings?from&to` with max range 31 days.
   - Commit: `feat(telemetry): expose meter readings history`
-- [ ] **M6-07 ADR-0006.**
+- [x] **M6-07 ADR-0006.**
   - Commit: `docs(adr): record two-layer credit enforcement`
 - [ ] **M6-08 Settle meter credit on tenancy end.** `TenancyEnded` outbox event, consumer opens the relay, settlement on the first reading after the end (6-hour fallback with an alert), REFUND of the remaining credit newest purchase first, meter left CUTOFF at 0 (DESIGN 17.10).
   - Done when: `relayOpensBeforeSettlement`, `unusedCreditRefundedNewestPurchaseFirst`, `duplicateEndEventRefundsOnce` and `settlesFromLastReadingAfterTimeout` pass.
