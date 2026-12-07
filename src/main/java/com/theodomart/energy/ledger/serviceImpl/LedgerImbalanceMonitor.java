@@ -12,7 +12,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Checks the whole ledger on a schedule (DESIGN 6.3) and reports the result as two gauges, so an alert can fire on
- * anything other than zero. Until the alerting module exists (M7), a failure is also logged at ERROR.
+ * anything other than zero. A failure is also logged at ERROR. Not an alerts row: those are a landlord's view of
+ * their meters (DESIGN 17.12).
  */
 @Component
 public class LedgerImbalanceMonitor {

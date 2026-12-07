@@ -168,7 +168,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
 
 ## M7: Alerts and audit (week 10)
 
-- [ ] **M7-01 Alerts.** `alerts` table, consumer creating alerts from events, list/acknowledge/resolve endpoints.
+- [x] **M7-01 Alerts.** `alerts` table, consumer creating alerts from events, list/acknowledge/resolve endpoints.
   - Commit: `feat(alerting): raise and manage meter alerts`
 - [ ] **M7-02 Tamper rules.** Register decrease, consumption while CUTOFF, reading gap > 6 hours. TAMPER_SUSPECTED transition.
   - Done when: `registerDecreaseRaisesTamperAlert` passes.

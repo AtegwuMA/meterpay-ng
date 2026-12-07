@@ -20,7 +20,9 @@ import com.theodomart.energy.gateway.service.RelayState;
 import com.theodomart.energy.meter.service.MeterDeviceView;
 import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.meter.service.MeterView;
+import com.theodomart.energy.outbox.service.OutboxWriter;
 import com.theodomart.energy.telemetry.config.SettlementProperties;
+import com.theodomart.energy.telemetry.event.MeterSettled;
 import com.theodomart.energy.telemetry.repository.MeterSettlementRepository;
 import com.theodomart.energy.telemetry.repository.MeterSettlementRepository.Pending;
 import com.theodomart.energy.vending.service.CreditSettlementCommand;
@@ -54,11 +56,13 @@ class SettlementServiceImplTest {
 
 	private final MeterGateway gateway = mock();
 
+	private final OutboxWriter outbox = mock();
+
 	private final PlatformTransactionManager transactionManager = mock();
 
 	private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
-	private final SettlementServiceImpl service = new SettlementServiceImpl(settlements, meters, credits, gateway,
+	private final SettlementServiceImpl service = new SettlementServiceImpl(settlements, meters, credits, gateway, outbox,
 			new SettlementProperties(Duration.ofHours(6), Duration.ofMinutes(5)), transactionManager,
 			Clock.fixed(NOW, ZoneOffset.UTC), registry);
 
@@ -141,6 +145,7 @@ class SettlementServiceImplTest {
 		order.verify(credits).settle(new CreditSettlementCommand(tenancy, tenant, landlord, meter, 3_000));
 		order.verify(meters).checkCreditThresholds(meter, Energy.ZERO);
 		order.verify(settlements).markSettled(tenancy, "READING", 70_000, 3_000, NOW);
+		verify(outbox).write(new MeterSettled(meter, tenancy, "READING", 70_000, 3_000, ENDED, NOW));
 		assertThat(registry.get("meterpay.settlements").tag("from", "READING").counter().count()).isEqualTo(1);
 	}
 
@@ -161,6 +166,7 @@ class SettlementServiceImplTest {
 
 		verifyNoInteractions(credits);
 		verify(settlements, never()).markSettled(any(), anyString(), anyLong(), anyLong(), any());
+		verifyNoInteractions(outbox);
 	}
 
 	@Test
@@ -182,6 +188,7 @@ class SettlementServiceImplTest {
 		assertThat(service.settleOverdue()).isEqualTo(1);
 
 		verify(settlements).markSettled(tenancy, "TIMEOUT", 70_000, 3_000, NOW);
+		verify(outbox).write(new MeterSettled(meter, tenancy, "TIMEOUT", 70_000, 3_000, ENDED, NOW));
 		verify(settlements, never()).markSettled(eq(other.tenancyId()), anyString(), anyLong(), anyLong(), any());
 	}
 

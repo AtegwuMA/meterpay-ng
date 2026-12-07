@@ -8,7 +8,9 @@ import com.theodomart.energy.gateway.service.RelayState;
 import com.theodomart.energy.meter.service.MeterDeviceView;
 import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.meter.service.MeterView;
+import com.theodomart.energy.outbox.service.OutboxWriter;
 import com.theodomart.energy.telemetry.config.SettlementProperties;
+import com.theodomart.energy.telemetry.event.MeterSettled;
 import com.theodomart.energy.telemetry.repository.MeterSettlementRepository;
 import com.theodomart.energy.telemetry.repository.MeterSettlementRepository.Pending;
 import com.theodomart.energy.telemetry.service.SettlementService;
@@ -46,6 +48,8 @@ public class SettlementServiceImpl implements SettlementService {
 
 	private final MeterGateway gateway;
 
+	private final OutboxWriter outbox;
+
 	private final SettlementProperties properties;
 
 	private final TransactionTemplate transactions;
@@ -55,12 +59,13 @@ public class SettlementServiceImpl implements SettlementService {
 	private final MeterRegistry metrics;
 
 	public SettlementServiceImpl(MeterSettlementRepository settlements, MeterService meters,
-			CreditSettlementService credits, MeterGateway gateway, SettlementProperties properties,
+			CreditSettlementService credits, MeterGateway gateway, OutboxWriter outbox, SettlementProperties properties,
 			PlatformTransactionManager transactionManager, Clock clock, MeterRegistry metrics) {
 		this.settlements = settlements;
 		this.meters = meters;
 		this.credits = credits;
 		this.gateway = gateway;
+		this.outbox = outbox;
 		this.properties = properties;
 		this.transactions = new TransactionTemplate(transactionManager);
 		this.clock = clock;
@@ -118,7 +123,7 @@ public class SettlementServiceImpl implements SettlementService {
 				});
 				if (Boolean.TRUE.equals(done)) {
 					settled++;
-					// Needs a person: the meter sent no final reading. An alert once alerts exist (M7-01).
+					// Needs a person: the meter sent no final reading. MeterSettled raises the alert (M7-01).
 					log.warn("Settled without a final reading: tenancyId={} meterId={} endedAt={}",
 							overdue.tenancyId(), overdue.meterId(), overdue.endedAt());
 				}
@@ -138,7 +143,10 @@ public class SettlementServiceImpl implements SettlementService {
 				pending.tenantId(), pending.landlordId(), pending.meterId(), meter.creditBalanceWh()));
 		// Credit is now 0: an ACTIVE or LOW_CREDIT meter goes to CUTOFF, so the unit stays off until a new tenant buys.
 		meters.checkCreditThresholds(pending.meterId(), Energy.ZERO);
-		settlements.markSettled(pending.tenancyId(), from, result.refundKobo(), result.refundedWh(), clock.instant());
+		Instant now = clock.instant();
+		settlements.markSettled(pending.tenancyId(), from, result.refundKobo(), result.refundedWh(), now);
+		outbox.write(new MeterSettled(pending.meterId(), pending.tenancyId(), from, result.refundKobo(),
+				result.refundedWh(), pending.endedAt(), now));
 		metrics.counter("meterpay.settlements", "from", from).increment();
 		log.info("Meter settled at tenancy end: tenancyId={} meterId={} from={} refundKobo={} refundedWh={}",
 				pending.tenancyId(), pending.meterId(), from, result.refundKobo(), result.refundedWh());

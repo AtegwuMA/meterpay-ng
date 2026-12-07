@@ -1,4 +1,7 @@
 meterpay:
+  alerting:
+    # Only DeviceCommandIntegrationTest runs the consumer, as for the credit push.
+    auto-startup: false
   gateway:
     simulator:
       enabled: true

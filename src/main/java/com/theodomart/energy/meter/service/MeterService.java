@@ -125,6 +125,14 @@ public interface MeterService {
 	MeterDeviceView device(UUID meterId);
 
 	/**
+	 * The landlord who registered the meter, which never changes. No access check: for alerts raised outside any
+	 * request (M7-01).
+	 *
+	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
+	 */
+	UUID landlordOf(UUID meterId);
+
+	/**
 	 * Every meter of this gateway type that is on a unit and not decommissioned, for the reading simulator (M6-02).
 	 *
 	 * @param gatewayType a {@code GatewayType} name, such as {@code SIMULATED}

@@ -279,6 +279,12 @@ public class MeterServiceImpl implements MeterService {
 
 	@Override
 	@Transactional(readOnly = true)
+	public UUID landlordOf(UUID meterId) {
+		return meters.findById(meterId).orElseThrow(() -> notFound(meterId)).getLandlordId();
+	}
+
+	@Override
+	@Transactional(readOnly = true)
 	public List<InstalledMeterView> installedMeters(String gatewayType) {
 		return meters
 			.findByGatewayTypeAndUnitIdIsNotNullAndStatusNot(GatewayType.valueOf(gatewayType),

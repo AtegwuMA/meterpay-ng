@@ -156,6 +156,11 @@ class TenancySettlementIT extends DeviceCommandIntegrationTest {
 		assertThat(wallet() - walletBefore).isEqualTo(expectedRefund(left));
 		assertThat(creditWh()).isZero();
 		assertThat(meterStatus()).isEqualTo("CUTOFF");
+		// Someone should check a meter that never sent its final reading (M7-01).
+		await().atMost(PATIENCE).untilAsserted(() -> assertThat(jdbc.queryForList(
+				"SELECT type FROM alerts WHERE meter_id = ? AND details ->> 'tenancyId' = ?", String.class, meter,
+				tenancy.toString()))
+			.containsExactly("SETTLED_WITHOUT_FINAL_READING"));
 	}
 
 	/**
