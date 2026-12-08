@@ -3,6 +3,9 @@ package com.theodomart.energy.vending;
 import static com.theodomart.energy.vending.PurchaseScenario.authorised;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -79,6 +82,13 @@ class CutoffIT extends DeviceCommandIntegrationTest {
 		assertThat(cutoffEvents()).isEqualTo(1);
 		await().atMost(PATIENCE)
 			.untilAsserted(() -> assertThat(gateway.state(meter).map(DeviceState::relay)).contains(RelayState.OPEN));
+		// The tenant is told, so they know to buy (M7-03).
+		UUID tenant = jdbc.queryForObject("""
+				SELECT t.tenant_id FROM tenancies t JOIN meters m ON m.unit_id = t.unit_id
+				WHERE m.id = ? AND t.status = 'ACTIVE'
+				""", UUID.class, meter);
+		verify(notifications, timeout(PATIENCE.toMillis()))
+			.send(argThat(n -> n.recipientId().equals(tenant) && "CUTOFF".equals(n.topic())));
 		readings.ingest(reading(40_000 + credit + 80, start.plusSeconds(90)));
 		assertThat(cutoffEvents()).as("a cut off meter is not cut off again").isEqualTo(1);
 

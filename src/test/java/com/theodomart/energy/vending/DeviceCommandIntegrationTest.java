@@ -1,6 +1,7 @@
 package com.theodomart.energy.vending;
 
 import com.theodomart.energy.IntegrationTest;
+import com.theodomart.energy.alerting.service.NotificationSender;
 import com.theodomart.energy.gateway.serviceImpl.SimulatedMeterGateway;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.TestPropertySource;
@@ -20,5 +21,9 @@ public abstract class DeviceCommandIntegrationTest extends IntegrationTest {
 
 	@MockitoSpyBean
 	protected SimulatedMeterGateway gateway;
+
+	/** The logging sender, watched so tests can see who was told what (M7-03). */
+	@MockitoSpyBean
+	protected NotificationSender notifications;
 
 }

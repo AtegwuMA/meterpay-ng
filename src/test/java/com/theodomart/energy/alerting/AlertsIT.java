@@ -2,6 +2,10 @@ package com.theodomart.energy.alerting;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -96,6 +100,13 @@ class AlertsIT extends DeviceCommandIntegrationTest {
 			.andExpect(jsonPath("$.content[1].details.creditBalanceWh").value(400))
 			.andExpect(jsonPath("$.content[1].details.lowCreditThresholdWh").value(500))
 			.andExpect(jsonPath("$.totalElements").value(2));
+
+		// M7-03: the landlord hears of the cutoff, not of the low credit, which is for the tenant (this unit has none).
+		UUID owner = jdbc.queryForObject("SELECT landlord_id FROM meters WHERE id = ?", UUID.class, meter);
+		verify(notifications, timeout(PATIENCE.toMillis()))
+			.send(argThat(n -> n.recipientId().equals(owner) && "CUTOFF".equals(n.topic())));
+		verify(notifications, never())
+			.send(argThat(n -> n.recipientId().equals(owner) && "LOW_CREDIT".equals(n.topic())));
 	}
 
 	@Test

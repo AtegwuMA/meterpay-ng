@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -141,6 +142,12 @@ public class TenancyServiceImpl implements TenancyService {
 	@Transactional(readOnly = true)
 	public boolean isActiveTenant(UUID userId, UUID unitId) {
 		return tenancies.existsByUnitIdAndTenantIdAndStatus(unitId, userId, TenancyStatus.ACTIVE);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Optional<UUID> activeTenantOf(UUID unitId) {
+		return tenancies.findByUnitIdAndStatus(unitId, TenancyStatus.ACTIVE).map(Tenancy::getTenantId);
 	}
 
 	@Override

@@ -173,7 +173,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
 - [x] **M7-02 Tamper rules.** Register decrease, consumption while CUTOFF, reading gap > 6 hours. TAMPER_SUSPECTED transition.
   - Done when: `registerDecreaseRaisesTamperAlert` passes.
   - Commit: `feat(alerting): detect meter tampering patterns`
-- [ ] **M7-03 Notifications port.** `NotificationSender` interface with logging implementation (email/SMS adapters left as extension points).
+- [x] **M7-03 Notifications port.** `NotificationSender` interface with logging implementation (email/SMS adapters left as extension points).
   - Commit: `feat(alerting): notify tenants and landlords of alerts`
 - [ ] **M7-04 Hash-chained audit log.** `audit_log` table, `AuditService.record`, serialized writes (advisory lock), applied to money, tariff, meter state and tenancy actions, and to admin bootstrap (M3-06a).
   - Commit: `feat(audit): add hash-chained append-only audit log`

@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -36,12 +37,16 @@ public class AlertServiceImpl implements AlertService {
 
 	private final ObjectMapper json;
 
+	private final ApplicationEventPublisher events;
+
 	private final Clock clock;
 
-	public AlertServiceImpl(AlertRepository alerts, MeterService meters, ObjectMapper json, Clock clock) {
+	public AlertServiceImpl(AlertRepository alerts, MeterService meters, ObjectMapper json,
+			ApplicationEventPublisher events, Clock clock) {
 		this.alerts = alerts;
 		this.meters = meters;
 		this.json = json;
+		this.events = events;
 		this.clock = clock;
 	}
 
@@ -50,10 +55,13 @@ public class AlertServiceImpl implements AlertService {
 	public boolean raise(RaiseAlertCommand command) {
 		AlertType type = AlertType.valueOf(command.type());
 		UUID landlordId = meters.landlordOf(command.meterId());
-		boolean raised = alerts.insertIfAbsent(UUID.randomUUID(), command.meterId(), landlordId, type.name(),
+		UUID alertId = UUID.randomUUID();
+		boolean raised = alerts.insertIfAbsent(alertId, command.meterId(), landlordId, type.name(),
 				type.severity().name(), command.details(), command.sourceEventId(), command.raisedAt(),
 				clock.instant()) == 1;
 		if (raised) {
+			// Notified after the commit (AlertNotifier), so nobody hears of an alert that rolled back.
+			events.publishEvent(new AlertRaised(alertId, command.meterId(), landlordId, type, command.details()));
 			log.info("Alert raised: type={} meterId={} landlordId={} eventId={}", type, command.meterId(), landlordId,
 					command.sourceEventId());
 		}

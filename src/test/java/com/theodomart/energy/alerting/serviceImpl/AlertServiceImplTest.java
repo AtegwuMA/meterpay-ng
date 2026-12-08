@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -42,7 +43,9 @@ class AlertServiceImplTest {
 
 	private final MeterService meters = mock();
 
-	private final AlertServiceImpl service = new AlertServiceImpl(alerts, meters, JsonMapper.builder().build(),
+	private final ApplicationEventPublisher events = mock();
+
+	private final AlertServiceImpl service = new AlertServiceImpl(alerts, meters, JsonMapper.builder().build(), events,
 			Clock.fixed(NOW, ZoneOffset.UTC));
 
 	private final UUID landlord = UUID.randomUUID();
@@ -59,6 +62,10 @@ class AlertServiceImplTest {
 			.thenReturn(1);
 
 		assertThat(service.raise(new RaiseAlertCommand(event, meter, "CUTOFF", "{}", raisedAt))).isTrue();
+
+		ArgumentCaptor<UUID> id = ArgumentCaptor.forClass(UUID.class);
+		verify(alerts).insertIfAbsent(id.capture(), any(), any(), any(), any(), any(), any(), any(), any());
+		verify(events).publishEvent(new AlertRaised(id.getValue(), meter, landlord, AlertType.CUTOFF, "{}"));
 	}
 
 	@Test
@@ -67,6 +74,7 @@ class AlertServiceImplTest {
 		when(alerts.insertIfAbsent(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
 
 		assertThat(service.raise(new RaiseAlertCommand(UUID.randomUUID(), meter, "LOW_CREDIT", "{}", NOW))).isFalse();
+		verifyNoInteractions(events);
 	}
 
 	@Test
