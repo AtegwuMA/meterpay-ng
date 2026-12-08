@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -246,7 +247,7 @@ class MeterTest {
 		meterIn(MeterStatus.CUTOFF);
 		meter.changeCredit(Energy.ofWh(100), NOW);
 
-		assertThat(meter.restoreAfterPurchase(NOW.plusSeconds(5))).isTrue();
+		assertThat(meter.restoreAfterPurchase(Energy.ofWh(100), NOW.plusSeconds(5))).isTrue();
 		assertThat(meter.getStatus()).isEqualTo(MeterStatus.ACTIVE);
 		assertThat(meter.getUpdatedAt()).isEqualTo(NOW.plusSeconds(5));
 	}
@@ -256,11 +257,11 @@ class MeterTest {
 		meterIn(MeterStatus.LOW_CREDIT);
 		meter.changeCredit(Energy.ofWh(5_000), NOW);
 
-		assertThat(meter.restoreAfterPurchase(NOW)).isFalse();
+		assertThat(meter.restoreAfterPurchase(Energy.ofWh(5_000), NOW)).isFalse();
 		assertThat(meter.getStatus()).as("at the threshold is still low").isEqualTo(MeterStatus.LOW_CREDIT);
 
 		meter.changeCredit(Energy.ofWh(1), NOW);
-		assertThat(meter.restoreAfterPurchase(NOW)).isFalse();
+		assertThat(meter.restoreAfterPurchase(Energy.ofWh(1), NOW)).isFalse();
 		assertThat(meter.getStatus()).isEqualTo(MeterStatus.ACTIVE);
 	}
 
@@ -270,17 +271,31 @@ class MeterTest {
 		if (status != MeterStatus.PROVISIONED) {
 			meterIn(status);
 		}
+		meter.changeCredit(Energy.ofWh(60_000), NOW);
 		meter.changeCredit(Energy.ofWh(50_000), NOW);
 
-		assertThat(meter.restoreAfterPurchase(NOW)).isFalse();
+		assertThat(meter.restoreAfterPurchase(Energy.ofWh(50_000), NOW)).isFalse();
 		assertThat(meter.getStatus()).isEqualTo(status);
+	}
+
+	@Test
+	void aPurchaseThatBringsASuspectedMetersCreditBackRestoresItsSupplyButNotItsState() {
+		meterIn(MeterStatus.TAMPER_SUSPECTED);
+		meter.changeCredit(Energy.ofWh(-200), NOW);
+		assertThat(meter.supplyAllowed()).isFalse();
+
+		meter.changeCredit(Energy.ofWh(1_000), NOW);
+
+		assertThat(meter.restoreAfterPurchase(Energy.ofWh(1_000), NOW)).isTrue();
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.TAMPER_SUSPECTED);
+		assertThat(meter.supplyAllowed()).isTrue();
 	}
 
 	@Test
 	void theFirstReadingIsOnlyABaselineAndPutsAnInstalledMeterInService() {
 		meter.assignToUnit(UUID.randomUUID(), NOW);
 
-		assertThat(meter.recordReading(52_000, NOW.plusSeconds(60), NOW.plusSeconds(61))).isZero();
+		assertThat(meter.recordReading(52_000, true, NOW.plusSeconds(60), NOW.plusSeconds(61)).billableWh()).isZero();
 		assertThat(meter.getLastRegisterWh()).isEqualTo(52_000);
 		assertThat(meter.getLastReadingAt()).isEqualTo(NOW.plusSeconds(60));
 		assertThat(meter.getStatus()).isEqualTo(MeterStatus.ACTIVE);
@@ -289,48 +304,137 @@ class MeterTest {
 	@Test
 	void laterReadingsBillTheRiseInTheRegister() {
 		meterIn(MeterStatus.ACTIVE);
-		meter.recordReading(52_000, NOW.plusSeconds(60), NOW);
+		meter.recordReading(52_000, true, NOW.plusSeconds(60), NOW);
 
-		assertThat(meter.recordReading(52_140, NOW.plusSeconds(120), NOW)).isEqualTo(140);
-		assertThat(meter.recordReading(52_140, NOW.plusSeconds(180), NOW)).isZero();
+		assertThat(meter.recordReading(52_140, true, NOW.plusSeconds(120), NOW).billableWh()).isEqualTo(140);
+		assertThat(meter.recordReading(52_140, true, NOW.plusSeconds(180), NOW).billableWh()).isZero();
 		assertThat(meter.getLastRegisterWh()).isEqualTo(52_140);
 	}
 
 	@Test
 	void anUninstalledMeterOnlyKeepsItsBaselineUpToDate() {
-		meter.recordReading(52_000, NOW.plusSeconds(60), NOW);
+		meter.recordReading(52_000, true, NOW.plusSeconds(60), NOW);
 
-		assertThat(meter.recordReading(52_500, NOW.plusSeconds(120), NOW)).isZero();
+		assertThat(meter.recordReading(52_500, true, NOW.plusSeconds(120), NOW).billableWh()).isZero();
 		assertThat(meter.getLastRegisterWh()).isEqualTo(52_500);
 		assertThat(meter.getStatus()).isEqualTo(MeterStatus.PROVISIONED);
 	}
 
 	@Test
 	void installationBillsOnlyFromTheReadingThatPutItInService() {
-		meter.recordReading(52_000, NOW.plusSeconds(60), NOW);
+		meter.recordReading(52_000, true, NOW.plusSeconds(60), NOW);
 		meter.assignToUnit(UUID.randomUUID(), NOW);
 
-		assertThat(meter.recordReading(52_500, NOW.plusSeconds(120), NOW)).as("taken while PROVISIONED").isZero();
+		assertThat(meter.recordReading(52_500, true, NOW.plusSeconds(120), NOW).billableWh()).as("taken while PROVISIONED").isZero();
 		assertThat(meter.getStatus()).isEqualTo(MeterStatus.ACTIVE);
-		assertThat(meter.recordReading(52_510, NOW.plusSeconds(180), NOW)).isEqualTo(10);
+		assertThat(meter.recordReading(52_510, true, NOW.plusSeconds(180), NOW).billableWh()).isEqualTo(10);
 	}
 
 	@Test
-	void aRegisterThatWentBackIsReportedNegativeAndBecomesTheBaseline() {
+	void aRegisterThatWentBackIsNotBilledBecomesTheBaselineAndIsSuspected() {
 		meterIn(MeterStatus.ACTIVE);
-		meter.recordReading(52_000, NOW.plusSeconds(60), NOW);
+		meter.recordReading(52_000, true, NOW.plusSeconds(60), NOW);
 
-		assertThat(meter.recordReading(100, NOW.plusSeconds(120), NOW)).isEqualTo(-51_900);
-		assertThat(meter.recordReading(130, NOW.plusSeconds(180), NOW)).isEqualTo(30);
+		assertThat(meter.recordReading(100, true, NOW.plusSeconds(120), NOW))
+			.isEqualTo(new RecordedReading(0, TamperRule.REGISTER_DECREASE));
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.TAMPER_SUSPECTED);
+		assertThat(meter.recordReading(130, true, NOW.plusSeconds(180), NOW))
+			.as("billed from the new baseline, while suspected")
+			.isEqualTo(new RecordedReading(30, null));
+	}
+
+	@ParameterizedTest
+	@EnumSource(names = { "ACTIVE", "LOW_CREDIT", "CUTOFF" })
+	void anOperationalMeterWhoseRegisterWentBackIsSuspected(MeterStatus status) {
+		meterIn(status);
+		meter.recordReading(52_000, true, NOW.plusSeconds(60), NOW);
+
+		meter.recordReading(51_999, true, NOW.plusSeconds(120), NOW.plusSeconds(121));
+
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.TAMPER_SUSPECTED);
+		assertThat(meter.getUpdatedAt()).isEqualTo(NOW.plusSeconds(121));
+	}
+
+	@Test
+	void aSuspendedMeterWhoseRegisterWentBackIsOnlyReported() {
+		meterIn(MeterStatus.ACTIVE);
+		meter.recordReading(52_000, true, NOW.plusSeconds(60), NOW);
+		meter.suspend(NOW);
+
+		assertThat(meter.recordReading(100, true, NOW.plusSeconds(120), NOW).tamper())
+			.isEqualTo(TamperRule.REGISTER_DECREASE);
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.SUSPENDED);
+	}
+
+	@Test
+	void useOnACutOffMeterAfterItReportedItsRelayOpenIsBilledAndSuspected() {
+		meterIn(MeterStatus.CUTOFF);
+		meter.recordReading(52_000, true, NOW.plusSeconds(60), NOW);
+		assertThat(meter.recordReading(52_040, false, NOW.plusSeconds(120), NOW))
+			.as("drawn before the relay opened")
+			.isEqualTo(new RecordedReading(40, null));
+		assertThat(meter.recordReading(52_040, false, NOW.plusSeconds(180), NOW)).as("nothing drawn")
+			.isEqualTo(new RecordedReading(0, null));
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.CUTOFF);
+
+		assertThat(meter.recordReading(52_300, false, NOW.plusSeconds(240), NOW))
+			.isEqualTo(new RecordedReading(260, TamperRule.CONSUMPTION_WHILE_CUTOFF));
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.TAMPER_SUSPECTED);
+		assertThat(meter.getLastRelayClosed()).isFalse();
+	}
+
+	@Test
+	void useWithTheRelayReportedOpenIsNoRuleUnlessTheMeterIsCutOff() {
+		meterIn(MeterStatus.ACTIVE);
+		meter.recordReading(52_000, false, NOW.plusSeconds(60), NOW);
+
+		assertThat(meter.recordReading(52_100, false, NOW.plusSeconds(120), NOW).tamper()).isNull();
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.ACTIVE);
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "-10, CUTOFF", "0, CUTOFF", "5000, LOW_CREDIT", "5001, ACTIVE" })
+	void clearingASuspicionGoesToTheStateTheCreditCallsFor(long creditWh, MeterStatus expected) {
+		meterIn(MeterStatus.TAMPER_SUSPECTED);
+		meter.changeCredit(Energy.ofWh(creditWh), NOW);
+
+		meter.clearTamper(NOW.plusSeconds(30));
+
+		assertThat(meter.getStatus()).isEqualTo(expected);
+		assertThat(meter.getUpdatedAt()).isEqualTo(NOW.plusSeconds(30));
+	}
+
+	@ParameterizedTest
+	@EnumSource(names = { "ACTIVE", "CUTOFF", "SUSPENDED" })
+	void onlyASuspectedMeterCanBeCleared(MeterStatus status) {
+		meterIn(status);
+
+		assertThatThrownBy(() -> meter.clearTamper(NOW)).isInstanceOf(IllegalStateTransitionException.class);
+		assertThat(meter.getStatus()).isEqualTo(status);
+	}
+
+	@Test
+	void aSuspectedMeterIsSuppliedWhileItHasCredit() {
+		meterIn(MeterStatus.TAMPER_SUSPECTED);
+		meter.changeCredit(Energy.ofWh(1), NOW);
+		assertThat(meter.supplyAllowed()).isTrue();
+
+		meter.suspend(NOW);
+		assertThat(meter.supplyAllowed()).isTrue();
+		meter.changeCredit(Energy.ofWh(-1), NOW);
+		assertThat(meter.supplyAllowed()).as("suspended while suspected, out of credit").isFalse();
+		meter.resume(NOW);
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.TAMPER_SUSPECTED);
+		assertThat(meter.supplyAllowed()).isFalse();
 	}
 
 	@Test
 	void aReadingNoNewerThanTheLastChangesNothing() {
 		meterIn(MeterStatus.ACTIVE);
-		meter.recordReading(52_000, NOW.plusSeconds(120), NOW);
+		meter.recordReading(52_000, true, NOW.plusSeconds(120), NOW);
 
-		assertThat(meter.recordReading(51_000, NOW.plusSeconds(60), NOW)).isZero();
-		assertThat(meter.recordReading(53_000, NOW.plusSeconds(120), NOW)).isZero();
+		assertThat(meter.recordReading(51_000, true, NOW.plusSeconds(60), NOW).billableWh()).isZero();
+		assertThat(meter.recordReading(53_000, true, NOW.plusSeconds(120), NOW).billableWh()).isZero();
 		assertThat(meter.getLastRegisterWh()).isEqualTo(52_000);
 		assertThat(meter.getLastReadingAt()).isEqualTo(NOW.plusSeconds(120));
 	}
@@ -338,10 +442,10 @@ class MeterTest {
 	@Test
 	void aSuspendedMeterIsStillBilledAndStaysSuspended() {
 		meterIn(MeterStatus.ACTIVE);
-		meter.recordReading(52_000, NOW.plusSeconds(60), NOW);
+		meter.recordReading(52_000, true, NOW.plusSeconds(60), NOW);
 		meter.suspend(NOW);
 
-		assertThat(meter.recordReading(52_200, NOW.plusSeconds(120), NOW)).isEqualTo(200);
+		assertThat(meter.recordReading(52_200, true, NOW.plusSeconds(120), NOW).billableWh()).isEqualTo(200);
 		meter.changeCredit(Energy.ofWh(-10_000), NOW);
 		assertThat(meter.enterLowCreditIfDue(NOW)).isFalse();
 		assertThat(meter.getStatus()).isEqualTo(MeterStatus.SUSPENDED);
@@ -349,9 +453,9 @@ class MeterTest {
 
 	@Test
 	void readingsAreRefusedForADecommissionedMeterOrANegativeRegister() {
-		assertThatThrownBy(() -> meter.recordReading(-1, NOW, NOW)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> meter.recordReading(-1, true, NOW, NOW)).isInstanceOf(IllegalArgumentException.class);
 		meter.transitionTo(MeterStatus.DECOMMISSIONED, NOW);
-		assertThatThrownBy(() -> meter.recordReading(1, NOW, NOW))
+		assertThatThrownBy(() -> meter.recordReading(1, true, NOW, NOW))
 			.isInstanceOf(IllegalStateTransitionException.class);
 	}
 

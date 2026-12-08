@@ -39,10 +39,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Readings from Kafka into {@code meter_readings} and onto meter credit (M6-03, M6-04, DESIGN 8.3). The only test context that runs the ingestion
- * consumer, so no other cached context takes its partitions.
+ * Readings from Kafka into {@code meter_readings} and onto meter credit (M6-03, M6-04, DESIGN 8.3). The only test
+ * context that runs the ingestion consumer, so no other cached context takes its partitions. It runs the alerting
+ * consumer too, for the tamper alert (M7-02).
  */
-@TestPropertySource(properties = "meterpay.telemetry.ingestion.auto-startup=true")
+@TestPropertySource(properties = { "meterpay.telemetry.ingestion.auto-startup=true",
+		"meterpay.alerting.auto-startup=true" })
 class TelemetryIT extends IntegrationTest {
 
 	private static final Duration PATIENCE = Duration.ofSeconds(30);
@@ -144,6 +146,33 @@ class TelemetryIT extends IntegrationTest {
 		assertThat(credit(installed)).as("only the 30 Wh after the reset").isEqualTo(19_970);
 		assertThat(jdbc.queryForObject("SELECT last_register_wh FROM meters WHERE id = ?", Long.class, installed))
 			.isEqualTo(130);
+	}
+
+	/**
+	 * DESIGN 8.3 step 5, M7-02: a register that went back is not billed, moves the meter to TAMPER_SUSPECTED and
+	 * raises a critical alert for its landlord.
+	 */
+	@Test
+	void registerDecreaseRaisesTamperAlert() {
+		UUID installed = installedMeterWithCredit(20_000);
+		Instant baseline = Instant.now().truncatedTo(ChronoUnit.MILLIS).minusSeconds(120);
+		ingestion.ingest(new MeterReading(installed, 52_000, null, null, true, baseline));
+		jdbc.update("UPDATE meters SET status = 'ACTIVE' WHERE id = ?", installed);
+
+		assertThat(ingestion.ingest(new MeterReading(installed, 51_200, null, null, true, baseline.plusSeconds(60))))
+			.isEqualTo(IngestOutcome.STORED);
+
+		assertThat(credit(installed)).as("not billed").isEqualTo(20_000);
+		assertThat(jdbc.queryForObject("SELECT status FROM meters WHERE id = ?", String.class, installed))
+			.isEqualTo("TAMPER_SUSPECTED");
+		await().atMost(PATIENCE)
+			.untilAsserted(() -> assertThat(jdbc.queryForList("""
+					SELECT type || ' ' || severity || ' ' || status || ' ' || (details ->> 'previousRegisterWh')
+						|| ' ' || (details ->> 'registerWh')
+					FROM alerts WHERE meter_id = ?
+					""", String.class, installed)).containsExactly("TAMPER_REGISTER_DECREASE CRITICAL OPEN 52000 51200"));
+		assertThat(jdbc.queryForObject("SELECT landlord_id FROM alerts WHERE meter_id = ?", UUID.class, installed))
+			.isEqualTo(jdbc.queryForObject("SELECT landlord_id FROM meters WHERE id = ?", UUID.class, installed));
 	}
 
 	@Test

@@ -102,7 +102,8 @@ public class ReadingIngestionServiceImpl implements ReadingIngestionService {
 	 * the listener's retry runs the whole reading again.
 	 */
 	private void deductConsumption(MeterReading reading) {
-		Energy consumed = meters.recordReading(reading.meterId(), reading.registerWh(), reading.readAt());
+		Energy consumed = meters.recordReading(reading.meterId(), reading.registerWh(), reading.relayClosed(),
+				reading.readAt());
 		if (consumed.isPositive()) {
 			credits.apply(new CreditChangeCommand(reading.meterId(), CreditEntryType.CONSUMPTION,
 					Energy.ZERO.subtract(consumed), referenceFor(reading)));

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -159,7 +160,7 @@ class PurchaseServiceImplTest {
 					result.purchase().createdAt());
 		order.verify(credits)
 			.apply(new CreditChangeCommand(meter, CreditEntryType.PURCHASE, Energy.ofWh(8_103), purchaseId));
-		order.verify(meters).restoreAfterPurchase(meter);
+		order.verify(meters).restoreAfterPurchase(meter, Energy.ofWh(8_103));
 		order.verify(outbox)
 			.write(new EnergyPurchased(purchaseId, tenant, meter, 200_000, 8_103, false, result.purchase().createdAt()));
 		assertThat(transaction.isRollbackOnly()).isFalse();
@@ -194,7 +195,7 @@ class PurchaseServiceImplTest {
 
 	@Test
 	void aCutOffMeterIsReportedSoItsRelayCanBeClosed() {
-		when(meters.restoreAfterPurchase(meter)).thenReturn(true);
+		when(meters.restoreAfterPurchase(eq(meter), any())).thenReturn(true);
 
 		service.purchase(tenant, meter, "key-1", AMOUNT);
 

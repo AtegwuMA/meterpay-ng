@@ -3,6 +3,7 @@ package com.theodomart.energy.alerting.config;
 import com.theodomart.energy.common.error.ResourceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.kafka.autoconfigure.ConcurrentKafkaListenerContainerFactoryConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,6 +14,7 @@ import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import tools.jackson.core.JacksonException;
 
 @Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(ReadingGapProperties.class)
 public class AlertingConfig {
 
 	// 1, 2, 4, 8, 16, then 30 s: a little over two minutes, long enough for the database to come back.

@@ -69,6 +69,12 @@ public class MeterController {
 		return meters.resume(user.id(), meterId);
 	}
 
+	@PostMapping("/{meterId}/clear-tamper")
+	@PreAuthorize("hasRole('LANDLORD')")
+	public MeterView clearTamper(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID meterId) {
+		return meters.clearTamper(user.id(), meterId);
+	}
+
 	record RegisterMeterRequest(@NotBlank @Size(max = 40) String serialNumber,
 			@NotNull @Pattern(regexp = "SIMULATED|TUYA", message = "must be SIMULATED or TUYA") String gatewayType,
 			@Size(max = 100) String externalDeviceId, @PositiveOrZero Long lowCreditThresholdWh) {

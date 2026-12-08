@@ -38,6 +38,14 @@ public interface MeterService {
 	 */
 	MeterView resume(UUID landlordId, UUID meterId);
 
+	/**
+	 * Clears a tamper suspicion: the meter goes to the state its credit calls for (M7-02). Someone else's meter is a
+	 * 404.
+	 *
+	 * @throws com.theodomart.energy.common.error.IllegalStateTransitionException if it is not TAMPER_SUSPECTED
+	 */
+	MeterView clearTamper(UUID landlordId, UUID meterId);
+
 	// The next two are for the meter credit ledger (vending, M5-02) only, which keeps the record of every change.
 	// Both join the caller's transaction and refuse to run without one, so the balance read and the change it
 	// leads to are checked against one version of the meter.
@@ -75,10 +83,11 @@ public interface MeterService {
 	 * Moves the meter out of CUTOFF, or out of LOW_CREDIT once its credit is above the threshold (DESIGN 7.2). Call it
 	 * after the purchased credit is on the meter.
 	 *
+	 * @param credited the energy the purchase put on the meter
 	 * @return true if the meter was cut off, so its relay must be closed again (M5-05)
 	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
 	 */
-	boolean restoreAfterPurchase(UUID meterId);
+	boolean restoreAfterPurchase(UUID meterId, Energy credited);
 
 	// The next two are for readings (telemetry, M6-04) only. Both join the caller's transaction and refuse to run
 	// without one, so the baseline, the deduction and the state they lead to commit together.
@@ -86,12 +95,13 @@ public interface MeterService {
 	/**
 	 * Takes the reading as the meter's new baseline and returns the consumption to deduct for it: zero for a first
 	 * reading, a reading older than the last, a meter not yet in service or decommissioned, or a register that went
-	 * back (DESIGN 8.3 steps 4 and 5). A PROVISIONED meter on a unit becomes ACTIVE.
+	 * back (DESIGN 8.3 steps 4 and 5). A PROVISIONED meter on a unit becomes ACTIVE. A reading that breaks a tamper
+	 * rule writes {@code MeterTamperDetected} and moves an operational meter to TAMPER_SUSPECTED (M7-02).
 	 *
 	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
 	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
 	 */
-	Energy recordReading(UUID meterId, long registerWh, Instant readAt);
+	Energy recordReading(UUID meterId, long registerWh, boolean relayClosed, Instant readAt);
 
 	/**
 	 * Applies the credit rules after a reading's credit change (DESIGN 7.2, 8.3 step 6), writing the event to the
@@ -131,6 +141,9 @@ public interface MeterService {
 	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
 	 */
 	UUID landlordOf(UUID meterId);
+
+	/** Meters in service (not PROVISIONED or DECOMMISSIONED) whose newest reading is older than this (M7-02). */
+	List<SilentMeterView> silentSince(Instant before);
 
 	/**
 	 * Every meter of this gateway type that is on a unit and not decommissioned, for the reading simulator (M6-02).

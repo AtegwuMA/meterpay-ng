@@ -54,6 +54,10 @@ public class Meter {
 	@Column(name = "last_reading_at")
 	private Instant lastReadingAt;
 
+	/** The relay state reported with the newest reading, null before the first (M7-02). */
+	@Column(name = "last_relay_closed")
+	private Boolean lastRelayClosed;
+
 	@Column(name = "credit_balance_wh", nullable = false)
 	private long creditBalanceWh;
 
@@ -138,18 +142,23 @@ public class Meter {
 	}
 
 	/**
-	 * Takes a new reading as the meter's baseline (DESIGN 8.3 steps 4 and 5) and returns the Wh to bill for it: the
-	 * register's rise since the last reading, or a negative number if the register went back.
+	 * Takes a new reading as the meter's baseline (DESIGN 8.3 steps 4 and 5) and returns the Wh to bill for it, the
+	 * register's rise since the last reading, with the tamper rule it broke, if any (M7-02).
 	 * <p>
 	 * Nothing is billed for the first reading (a counter starts anywhere, so it is only a baseline), for a reading
 	 * taken while the meter was PROVISIONED (no tenant's credit to draw on), or for one no newer than the last (a
 	 * late reading is history, not consumption; the baseline stays). A PROVISIONED meter on a unit becomes ACTIVE with
 	 * its first reading after installation (7.2).
+	 * <p>
+	 * A register that went back is not billed and breaks REGISTER_DECREASE. A rise on a CUTOFF meter whose previous
+	 * reading already reported the relay open is billed and breaks CONSUMPTION_WHILE_CUTOFF: draw before the relay
+	 * opened is expected and is not counted. Either rule moves an ACTIVE, LOW_CREDIT or CUTOFF meter to
+	 * TAMPER_SUSPECTED; a meter in any other state keeps it, and the rule is only reported.
 	 *
 	 * @throws IllegalArgumentException if the register is negative
 	 * @throws IllegalStateTransitionException if the meter is decommissioned: its readings belong to no one
 	 */
-	public long recordReading(long registerWh, Instant readAt, Instant now) {
+	public RecordedReading recordReading(long registerWh, boolean relayClosed, Instant readAt, Instant now) {
 		Objects.requireNonNull(readAt, "readAt");
 		if (registerWh < 0) {
 			throw new IllegalArgumentException("A register cannot be negative: " + registerWh + " Wh");
@@ -158,17 +167,60 @@ public class Meter {
 			throw new IllegalStateTransitionException("A decommissioned meter takes no readings.");
 		}
 		if (lastReadingAt != null && !readAt.isAfter(lastReadingAt)) {
-			return 0;
+			return RecordedReading.NOTHING;
 		}
 		boolean billable = lastReadingAt != null && status != MeterStatus.PROVISIONED;
+		boolean relayWasReportedOpen = Boolean.FALSE.equals(lastRelayClosed);
 		long deltaWh = Math.subtractExact(registerWh, lastRegisterWh);
 		this.lastRegisterWh = registerWh;
 		this.lastReadingAt = readAt;
+		this.lastRelayClosed = relayClosed;
 		this.updatedAt = Objects.requireNonNull(now, "now");
 		if (status == MeterStatus.PROVISIONED && unitId != null) {
 			transitionTo(MeterStatus.ACTIVE, now);
 		}
-		return billable ? deltaWh : 0;
+		if (!billable) {
+			return RecordedReading.NOTHING;
+		}
+		if (deltaWh < 0) {
+			suspectTamper(now);
+			return new RecordedReading(0, TamperRule.REGISTER_DECREASE);
+		}
+		if (deltaWh > 0 && status == MeterStatus.CUTOFF && relayWasReportedOpen) {
+			suspectTamper(now);
+			return new RecordedReading(deltaWh, TamperRule.CONSUMPTION_WHILE_CUTOFF);
+		}
+		return new RecordedReading(deltaWh, null);
+	}
+
+	/** Only an operational meter moves (DESIGN 7.2); a suspended or already suspected one keeps its state. */
+	private void suspectTamper(Instant now) {
+		if (status == MeterStatus.ACTIVE || status == MeterStatus.LOW_CREDIT || status == MeterStatus.CUTOFF) {
+			transitionTo(MeterStatus.TAMPER_SUSPECTED, now);
+		}
+	}
+
+	/**
+	 * Clears a tamper suspicion (DESIGN 7.2, M7-02). The meter goes to the state its credit calls for now, since
+	 * readings and purchases went on while it was suspected: CUTOFF with no credit, LOW_CREDIT at or below its
+	 * threshold, ACTIVE above it. No relay command is needed: the supply already followed the credit.
+	 *
+	 * @throws IllegalStateTransitionException if the meter is not TAMPER_SUSPECTED
+	 */
+	public void clearTamper(Instant now) {
+		if (status != MeterStatus.TAMPER_SUSPECTED) {
+			throw new IllegalStateTransitionException(
+					"Only a meter suspected of tampering can be cleared. This one is " + status + ".");
+		}
+		if (creditBalanceWh <= 0) {
+			transitionTo(MeterStatus.CUTOFF, now);
+		}
+		else if (creditBalanceWh <= lowCreditThresholdWh) {
+			transitionTo(MeterStatus.LOW_CREDIT, now);
+		}
+		else {
+			transitionTo(MeterStatus.ACTIVE, now);
+		}
 	}
 
 	/**
@@ -188,13 +240,16 @@ public class Meter {
 	/**
 	 * Whether the relay should be closed (DESIGN 7.2, 17.9). Not for a CUTOFF or DECOMMISSIONED meter. A suspension
 	 * leaves the power as it was, but the zero-credit cutoff still applies: a meter suspended while cut off, or
-	 * suspended with credit that has run out since, has no supply either.
+	 * suspended with credit that has run out since, has no supply either. A meter suspected of tampering is supplied
+	 * while it has credit, like an active one (M7-02).
 	 */
 	public boolean supplyAllowed() {
 		return switch (status) {
 			case CUTOFF, DECOMMISSIONED -> false;
+			case TAMPER_SUSPECTED -> creditBalanceWh > 0;
 			case SUSPENDED -> statusBeforeSuspension != MeterStatus.CUTOFF && !(creditBalanceWh <= 0
-					&& (statusBeforeSuspension == MeterStatus.ACTIVE || statusBeforeSuspension == MeterStatus.LOW_CREDIT));
+					&& (statusBeforeSuspension == MeterStatus.ACTIVE || statusBeforeSuspension == MeterStatus.LOW_CREDIT
+							|| statusBeforeSuspension == MeterStatus.TAMPER_SUSPECTED));
 			default -> true;
 		};
 	}
@@ -216,11 +271,16 @@ public class Meter {
 	/**
 	 * Called once purchased credit is on the meter (DESIGN 7.2). A cut-off meter always goes back to ACTIVE, even if
 	 * the new credit is still below the threshold; a LOW_CREDIT meter goes back only once it is above it. Any other
-	 * state is left alone: whether a purchase may happen at all is the caller's rule.
+	 * state is left alone: whether a purchase may happen at all is the caller's rule. A meter suspected of tampering
+	 * keeps its state, but if this purchase brought its credit back above zero its supply was cut and is restored.
 	 *
+	 * @param credited the energy the purchase put on the meter, already in its credit
 	 * @return true if the meter was cut off, so its relay must be closed again
 	 */
-	public boolean restoreAfterPurchase(Instant now) {
+	public boolean restoreAfterPurchase(Energy credited, Instant now) {
+		if (status == MeterStatus.TAMPER_SUSPECTED) {
+			return creditBalanceWh > 0 && creditBalanceWh - credited.wh() <= 0;
+		}
 		if (status == MeterStatus.CUTOFF) {
 			transitionTo(MeterStatus.ACTIVE, now);
 			return true;
@@ -322,6 +382,10 @@ public class Meter {
 
 	public Instant getLastReadingAt() {
 		return lastReadingAt;
+	}
+
+	public Boolean getLastRelayClosed() {
+		return lastRelayClosed;
 	}
 
 	public long getCreditBalanceWh() {

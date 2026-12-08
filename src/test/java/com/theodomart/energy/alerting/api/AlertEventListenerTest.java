@@ -43,6 +43,18 @@ class AlertEventListenerTest {
 		assertThat(raised.getValue().details()).contains("\"creditBalanceWh\":400").contains(meter.toString());
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "REGISTER_DECREASE, TAMPER_REGISTER_DECREASE",
+			"CONSUMPTION_WHILE_CUTOFF, TAMPER_CONSUMPTION_WHILE_CUTOFF" })
+	void eachTamperRuleRaisesItsAlert(String rule, String alertType) {
+		listener.onEvent(record("MeterTamperDetected",
+				"{\"meterId\": \"%s\", \"rule\": \"%s\"}".formatted(meter, rule)));
+
+		ArgumentCaptor<RaiseAlertCommand> raised = ArgumentCaptor.forClass(RaiseAlertCommand.class);
+		verify(alerts).raise(raised.capture());
+		assertThat(raised.getValue().type()).isEqualTo(alertType);
+	}
+
 	@Test
 	void aSettlementWithoutItsFinalReadingRaisesAnAlert() {
 		listener.onEvent(record("MeterSettled", settled("TIMEOUT")));

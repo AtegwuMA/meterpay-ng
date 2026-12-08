@@ -95,6 +95,11 @@ meterpay:
       multiplier: 2
       max-interval: 60s
       max-retries: 8
+  alerting:
+    reading-gap:
+      # M7-02: a meter in service with no reading for 6 hours raises READING_GAP.
+      threshold: PT6H
+      check-interval: PT15M
   telemetry:
     partitions:
       # One meter_readings partition per UTC month (M6-01). Checked at startup and twice a day, so a month always has

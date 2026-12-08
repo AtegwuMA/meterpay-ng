@@ -9,14 +9,17 @@ import com.theodomart.energy.common.persistence.ConstraintViolations;
 import com.theodomart.energy.meter.domain.GatewayType;
 import com.theodomart.energy.meter.domain.Meter;
 import com.theodomart.energy.meter.domain.MeterStatus;
+import com.theodomart.energy.meter.domain.RecordedReading;
 import com.theodomart.energy.meter.event.LowCredit;
 import com.theodomart.energy.meter.event.MeterCutoff;
+import com.theodomart.energy.meter.event.MeterTamperDetected;
 import com.theodomart.energy.meter.repository.MeterRepository;
 import com.theodomart.energy.meter.service.InstalledMeterView;
 import com.theodomart.energy.meter.service.MeterDeviceView;
 import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.meter.service.MeterView;
 import com.theodomart.energy.meter.service.RegisterMeterCommand;
+import com.theodomart.energy.meter.service.SilentMeterView;
 import com.theodomart.energy.meter.service.TenantTenancyView;
 import com.theodomart.energy.meter.service.TenantTenancyView.TenantMeterView;
 import com.theodomart.energy.outbox.service.OutboxWriter;
@@ -201,11 +204,22 @@ public class MeterServiceImpl implements MeterService {
 	}
 
 	@Override
+	@Transactional
+	public MeterView clearTamper(UUID landlordId, UUID meterId) {
+		Meter meter = ownedMeter(landlordId, meterId);
+		meter.clearTamper(clock.instant());
+		meters.flush();
+		log.info("Meter tamper suspicion cleared: meterId={} landlordId={} to={}", meterId, landlordId,
+				meter.getStatus());
+		return toView(meter);
+	}
+
+	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public boolean restoreAfterPurchase(UUID meterId) {
+	public boolean restoreAfterPurchase(UUID meterId, Energy credited) {
 		Meter meter = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
 		MeterStatus before = meter.getStatus();
-		boolean reconnected = meter.restoreAfterPurchase(clock.instant());
+		boolean reconnected = meter.restoreAfterPurchase(credited, clock.instant());
 		if (meter.getStatus() != before) {
 			meters.saveAndFlush(meter);
 			log.info("Meter restored by a purchase: meterId={} from={} to={}", meterId, before, meter.getStatus());
@@ -215,7 +229,7 @@ public class MeterServiceImpl implements MeterService {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Energy recordReading(UUID meterId, long registerWh, Instant readAt) {
+	public Energy recordReading(UUID meterId, long registerWh, boolean relayClosed, Instant readAt) {
 		Meter meter = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
 		if (meter.getStatus() == MeterStatus.DECOMMISSIONED) {
 			// Stored as history, but the row is closed: no baseline, no bill (DESIGN 17.1).
@@ -224,20 +238,22 @@ public class MeterServiceImpl implements MeterService {
 		}
 		MeterStatus before = meter.getStatus();
 		long previousRegisterWh = meter.getLastRegisterWh();
-		long deltaWh = meter.recordReading(registerWh, readAt, clock.instant());
+		Instant now = clock.instant();
+		RecordedReading recorded = meter.recordReading(registerWh, relayClosed, readAt, now);
 		meters.saveAndFlush(meter);
-		if (meter.getStatus() != before) {
+		if (recorded.tamper() != null) {
+			// DESIGN 8.3 step 5: a register that went back is not billed, and the baseline moves to it, so use after
+			// a reset or a replaced counter is billed from here on. Either rule raises its alert (M7-02).
+			outbox.write(new MeterTamperDetected(meterId, meter.getUnitId(), recorded.tamper().name(),
+					previousRegisterWh, registerWh, readAt, meter.getStatus().name(), now));
+			log.warn("Tamper rule broken: meterId={} rule={} previousWh={} registerWh={} readAt={} from={} to={}",
+					meterId, recorded.tamper(), previousRegisterWh, registerWh, readAt, before, meter.getStatus());
+		}
+		else if (meter.getStatus() != before) {
 			log.info("Meter in service with its first reading: meterId={} from={} to={}", meterId, before,
 					meter.getStatus());
 		}
-		if (deltaWh < 0) {
-			// DESIGN 8.3 step 5: not billed. The baseline moves to the new register, so use after a reset or a
-			// replaced counter is billed from here on. The TAMPER_REGISTER_DECREASE alert arrives with M7-02.
-			log.warn("Meter register went back, reading not billed: meterId={} previousWh={} registerWh={} readAt={}",
-					meterId, previousRegisterWh, registerWh, readAt);
-			return Energy.ZERO;
-		}
-		return Energy.ofWh(deltaWh);
+		return Energy.ofWh(recorded.billableWh());
 	}
 
 	@Override
@@ -252,12 +268,14 @@ public class MeterServiceImpl implements MeterService {
 			return;
 		}
 		boolean creditJustRanOut = meter.getCreditBalanceWh() <= 0 && meter.getCreditBalanceWh() + deducted.wh() > 0;
-		if (meter.getStatus() == MeterStatus.SUSPENDED && creditJustRanOut && !meter.supplyAllowed()) {
-			// DESIGN 17.9: the state stays SUSPENDED, but the zero-credit cutoff still applies to the supply. Written
+		boolean keepsItsState = meter.getStatus() == MeterStatus.SUSPENDED
+				|| meter.getStatus() == MeterStatus.TAMPER_SUSPECTED;
+		if (keepsItsState && creditJustRanOut && !meter.supplyAllowed()) {
+			// DESIGN 17.9, M7-02: the state stays, but the zero-credit cutoff still applies to the supply. Written
 			// once, as the credit runs out, not on every reading after.
 			outbox.write(new MeterCutoff(meterId, meter.getUnitId(), meter.getCreditBalanceWh(), now));
-			log.info("Suspended meter out of credit, supply to be cut: meterId={} creditWh={}", meterId,
-					meter.getCreditBalanceWh());
+			log.info("Meter out of credit, supply to be cut: meterId={} status={} creditWh={}", meterId,
+					meter.getStatus(), meter.getCreditBalanceWh());
 			return;
 		}
 		if (meter.enterLowCreditIfDue(now)) {
@@ -275,6 +293,15 @@ public class MeterServiceImpl implements MeterService {
 		Meter m = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
 		return new MeterDeviceView(m.getId(), m.getGatewayType().name(), m.getExternalDeviceId(), m.getStatus().name(),
 				m.supplyAllowed());
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<SilentMeterView> silentSince(Instant before) {
+		return meters.findInServiceSilentSince(before)
+			.stream()
+			.map(m -> new SilentMeterView(m.getId(), m.getUnitId(), m.getLastReadingAt()))
+			.toList();
 	}
 
 	@Override

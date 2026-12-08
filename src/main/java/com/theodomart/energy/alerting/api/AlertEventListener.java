@@ -4,6 +4,7 @@ import com.theodomart.energy.alerting.service.AlertService;
 import com.theodomart.energy.alerting.service.RaiseAlertCommand;
 import com.theodomart.energy.meter.event.LowCredit;
 import com.theodomart.energy.meter.event.MeterCutoff;
+import com.theodomart.energy.meter.event.MeterTamperDetected;
 import com.theodomart.energy.outbox.service.EventTopics;
 import com.theodomart.energy.telemetry.event.MeterSettled;
 import java.time.Instant;
@@ -58,6 +59,7 @@ public class AlertEventListener {
 			case MeterSettled.TYPE ->
 				"TIMEOUT".equals(envelope.path("payload").path("settledFrom").asString("")) ? "SETTLED_WITHOUT_FINAL_READING"
 						: null;
+			case MeterTamperDetected.TYPE -> "TAMPER_" + envelope.path("payload").path("rule").asString("");
 			default -> null;
 		};
 	}

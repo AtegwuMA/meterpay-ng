@@ -161,7 +161,7 @@ public class PurchaseServiceImpl implements PurchaseService {
 
 		// 6. Credit the meter, restore it if it was cut off, and tell the rest of the system.
 		credits.apply(new CreditChangeCommand(meterId, CreditEntryType.PURCHASE, price.energy(), purchaseId));
-		boolean wasCutOff = meters.restoreAfterPurchase(meterId);
+		boolean wasCutOff = meters.restoreAfterPurchase(meterId, price.energy());
 		outbox.write(new EnergyPurchased(purchaseId, tenantId, meterId, amount.kobo(), price.energy().wh(),
 				wasCutOff, now));
 

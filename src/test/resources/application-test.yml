@@ -1,7 +1,11 @@
 meterpay:
   alerting:
-    # Only DeviceCommandIntegrationTest runs the consumer, as for the credit push.
+    # Off except in DeviceCommandIntegrationTest and TelemetryIT. Two contexts in one group split its partitions,
+    # which is harmless here: whichever raises an alert writes it to the one shared database.
     auto-startup: false
+    reading-gap:
+      # The job is called by the test that needs it, so its schedule is out of the way.
+      check-interval: PT1H
   gateway:
     simulator:
       enabled: true

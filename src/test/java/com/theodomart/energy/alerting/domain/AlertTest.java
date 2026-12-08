@@ -66,6 +66,9 @@ class AlertTest {
 		assertThat(AlertType.LOW_CREDIT.severity()).isEqualTo(AlertSeverity.INFO);
 		assertThat(AlertType.CUTOFF.severity()).isEqualTo(AlertSeverity.WARNING);
 		assertThat(AlertType.SETTLED_WITHOUT_FINAL_READING.severity()).isEqualTo(AlertSeverity.WARNING);
+		assertThat(AlertType.TAMPER_REGISTER_DECREASE.severity()).isEqualTo(AlertSeverity.CRITICAL);
+		assertThat(AlertType.TAMPER_CONSUMPTION_WHILE_CUTOFF.severity()).isEqualTo(AlertSeverity.CRITICAL);
+		assertThat(AlertType.READING_GAP.severity()).isEqualTo(AlertSeverity.WARNING);
 	}
 
 	@Test

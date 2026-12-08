@@ -55,7 +55,7 @@ class ReadingIngestionServiceImplTest {
 	void theNewestReadingIsStoredAndItsLagMeasured() {
 		MeterReading reading = reading(NOW.minusSeconds(4));
 		when(readings.insertIfAbsent(reading, NOW)).thenReturn(true);
-		when(meters.recordReading(meter, 52_000, reading.readAt())).thenReturn(Energy.ZERO);
+		when(meters.recordReading(meter, 52_000, true, reading.readAt())).thenReturn(Energy.ZERO);
 
 		assertThat(service.ingest(reading)).isEqualTo(IngestOutcome.STORED);
 		assertThat(counted("stored")).isEqualTo(1);
@@ -78,12 +78,12 @@ class ReadingIngestionServiceImplTest {
 	void consumptionIsDeductedThenTheThresholdsChecked() {
 		MeterReading reading = reading(NOW.minusSeconds(4));
 		when(readings.insertIfAbsent(reading, NOW)).thenReturn(true);
-		when(meters.recordReading(meter, 52_000, reading.readAt())).thenReturn(Energy.ofWh(140));
+		when(meters.recordReading(meter, 52_000, true, reading.readAt())).thenReturn(Energy.ofWh(140));
 
 		service.ingest(reading);
 
 		InOrder order = inOrder(meters, credits);
-		order.verify(meters).recordReading(meter, 52_000, reading.readAt());
+		order.verify(meters).recordReading(meter, 52_000, true, reading.readAt());
 		order.verify(credits)
 			.apply(new CreditChangeCommand(meter, CreditEntryType.CONSUMPTION, Energy.ofWh(-140),
 					ReadingIngestionServiceImpl.referenceFor(reading)));
@@ -95,7 +95,7 @@ class ReadingIngestionServiceImplTest {
 	void aBaselineOrAReadingWithNothingToBillRecordsNoCreditChange() {
 		MeterReading reading = reading(NOW.minusSeconds(4));
 		when(readings.insertIfAbsent(reading, NOW)).thenReturn(true);
-		when(meters.recordReading(meter, 52_000, reading.readAt())).thenReturn(Energy.ZERO);
+		when(meters.recordReading(meter, 52_000, true, reading.readAt())).thenReturn(Energy.ZERO);
 
 		service.ingest(reading);
 
@@ -129,7 +129,7 @@ class ReadingIngestionServiceImplTest {
 	void aMeterClockSlightlyAheadIsAccepted() {
 		MeterReading reading = reading(NOW.plus(Duration.ofMinutes(5)));
 		when(readings.insertIfAbsent(reading, NOW)).thenReturn(true);
-		when(meters.recordReading(meter, 52_000, reading.readAt())).thenReturn(Energy.ZERO);
+		when(meters.recordReading(meter, 52_000, true, reading.readAt())).thenReturn(Energy.ZERO);
 
 		assertThat(service.ingest(reading)).isEqualTo(IngestOutcome.STORED);
 	}
