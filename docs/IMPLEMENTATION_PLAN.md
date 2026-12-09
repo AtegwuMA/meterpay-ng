@@ -181,7 +181,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(tariff): let landlords withdraw a scheduled version`
 - [x] **M7-05 Audit verification.** `GET /admin/audit/verify`; `AuditChainTest.tamperedRowBreaksVerification`.
   - Commit: `feat(audit): verify audit chain integrity`
-- [ ] **M7-06 ADR-0008.**
+- [x] **M7-06 ADR-0008.**
   - Commit: `docs(adr): record hash-chained audit log`
 - [ ] **M7-07 Meter replacement.** `POST /meters/{id}/replace` per DESIGN §17.1: final or last known reading, decommission, new row, credit moved with two ADJUSTMENT entries in one transaction, audited. New migration: `assigned_at`, `decommissioned_at`, partial unique `serial_number` and (`gateway_type`, `external_device_id`). METER_REPLACED_UNBILLED_GAP alert records a dead meter's gap in `details`. First to drop if time runs short: if dropped, move it back to DESIGN §16 as an open item.
   - Commit: `feat(meter): replace a meter and carry over its credit`
