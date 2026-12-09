@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Role;
 import com.theodomart.energy.identity.config.BootstrapAdminProperties;
 import com.theodomart.energy.identity.domain.User;
@@ -16,6 +18,7 @@ import com.theodomart.energy.identity.repository.UserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +42,8 @@ class AdminBootstrapTest {
 
 	private final PlatformTransactionManager transactionManager = mock();
 
+	private final AuditService audit = mock();
+
 	@Test
 	void withNothingConfiguredItDoesNothing() {
 		bootstrap(new BootstrapAdminProperties(null, null, null)).run(null);
@@ -53,7 +58,7 @@ class AdminBootstrapTest {
 		configured().run(null);
 
 		verify(users, never()).saveAndFlush(any());
-		verifyNoInteractions(passwordEncoder);
+		verifyNoInteractions(passwordEncoder, audit);
 	}
 
 	@Test
@@ -71,6 +76,8 @@ class AdminBootstrapTest {
 		assertThat(admin.getPasswordHash()).isEqualTo("$2a$12$hashed");
 		assertThat(admin.getFullName()).isEqualTo(AdminBootstrap.FULL_NAME);
 		assertThat(output).contains("Bootstrap admin created").doesNotContain(PASSWORD);
+		// By the system, and without the admin's contact details.
+		verify(audit).record(new AuditRecord(null, "ADMIN_BOOTSTRAPPED", "USER", admin.getId(), Map.of("role", "ADMIN")));
 	}
 
 	@Test
@@ -111,7 +118,7 @@ class AdminBootstrapTest {
 	}
 
 	private AdminBootstrap bootstrap(BootstrapAdminProperties properties) {
-		return new AdminBootstrap(properties, users, passwordEncoder, transactionManager,
+		return new AdminBootstrap(properties, users, passwordEncoder, audit, transactionManager,
 				Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 

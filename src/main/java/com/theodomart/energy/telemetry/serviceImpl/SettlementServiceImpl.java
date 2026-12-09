@@ -1,5 +1,7 @@
 package com.theodomart.energy.telemetry.serviceImpl;
 
+import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.gateway.service.MeterDevice;
 import com.theodomart.energy.gateway.service.MeterGateway;
@@ -20,6 +22,7 @@ import com.theodomart.energy.vending.service.CreditSettlementView;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -58,9 +61,12 @@ public class SettlementServiceImpl implements SettlementService {
 
 	private final MeterRegistry metrics;
 
+	private final AuditService audit;
+
 	public SettlementServiceImpl(MeterSettlementRepository settlements, MeterService meters,
 			CreditSettlementService credits, MeterGateway gateway, OutboxWriter outbox, SettlementProperties properties,
-			PlatformTransactionManager transactionManager, Clock clock, MeterRegistry metrics) {
+			AuditService audit, PlatformTransactionManager transactionManager, Clock clock, MeterRegistry metrics) {
+		this.audit = audit;
 		this.settlements = settlements;
 		this.meters = meters;
 		this.credits = credits;
@@ -147,6 +153,11 @@ public class SettlementServiceImpl implements SettlementService {
 		settlements.markSettled(pending.tenancyId(), from, result.refundKobo(), result.refundedWh(), now);
 		outbox.write(new MeterSettled(pending.meterId(), pending.tenancyId(), from, result.refundKobo(),
 				result.refundedWh(), pending.endedAt(), now));
+		// Actor null: the final reading or the timeout settled it, not a person. Recorded even with nothing refunded,
+		// because the meter's credit was still zeroed.
+		audit.record(new AuditRecord(null, "TENANCY_SETTLED", "TENANCY", pending.tenancyId(),
+				Map.of("meterId", pending.meterId(), "tenantId", pending.tenantId(), "settledFrom", from,
+						"refundKobo", result.refundKobo(), "refundedWh", result.refundedWh())));
 		metrics.counter("meterpay.settlements", "from", from).increment();
 		log.info("Meter settled at tenancy end: tenancyId={} meterId={} from={} refundKobo={} refundedWh={}",
 				pending.tenancyId(), pending.meterId(), from, result.refundKobo(), result.refundedWh());

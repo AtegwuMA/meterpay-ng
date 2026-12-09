@@ -1,11 +1,14 @@
 package com.theodomart.energy.identity.serviceImpl;
 
+import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Role;
 import com.theodomart.energy.identity.config.BootstrapAdminProperties;
 import com.theodomart.energy.identity.domain.PhoneNumbers;
 import com.theodomart.energy.identity.domain.User;
 import com.theodomart.energy.identity.repository.UserRepository;
 import java.time.Clock;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -36,10 +39,13 @@ public class AdminBootstrap implements ApplicationRunner {
 
 	private final TransactionTemplate transactions;
 
+	private final AuditService audit;
+
 	private final Clock clock;
 
 	public AdminBootstrap(BootstrapAdminProperties properties, UserRepository users, PasswordEncoder passwordEncoder,
-			PlatformTransactionManager transactionManager, Clock clock) {
+			AuditService audit, PlatformTransactionManager transactionManager, Clock clock) {
+		this.audit = audit;
 		this.properties = properties;
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
@@ -60,7 +66,13 @@ public class AdminBootstrap implements ApplicationRunner {
 		}
 		User admin = newAdmin();
 		try {
-			transactions.executeWithoutResult(status -> users.saveAndFlush(admin));
+			transactions.executeWithoutResult(status -> {
+				users.saveAndFlush(admin);
+				// Same transaction: an admin exists exactly when the log says one was made. No contact details, the
+				// log keeps no personal data.
+				audit.record(new AuditRecord(null, "ADMIN_BOOTSTRAPPED", "USER", admin.getId(),
+						Map.of("role", Role.ADMIN.name())));
+			});
 			log.info("Bootstrap admin created: userId={}", admin.getId());
 		}
 		catch (DataIntegrityViolationException ex) {

@@ -1,5 +1,7 @@
 package com.theodomart.energy.payment.serviceImpl;
 
+import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.ledger.service.AccountRef;
 import com.theodomart.energy.ledger.service.EntryType;
 import com.theodomart.energy.ledger.service.JournalEntryCommand;
@@ -13,6 +15,7 @@ import com.theodomart.energy.payment.repository.PaymentIntentRepository;
 import com.theodomart.energy.payment.service.PaymentGateway.Verification;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,9 +43,13 @@ public class TopUpSettlement {
 
 	private final OutboxWriter outbox;
 
+	private final AuditService audit;
+
 	private final Clock clock;
 
-	public TopUpSettlement(PaymentIntentRepository intents, LedgerService ledger, OutboxWriter outbox, Clock clock) {
+	public TopUpSettlement(PaymentIntentRepository intents, LedgerService ledger, OutboxWriter outbox,
+			AuditService audit, Clock clock) {
+		this.audit = audit;
 		this.intents = intents;
 		this.ledger = ledger;
 		this.outbox = outbox;
@@ -78,6 +85,10 @@ public class TopUpSettlement {
 				ledger.post(topUpEntry(intent));
 				// Same transaction again: other modules hear of the money exactly when it is there (DESIGN 8.1).
 				outbox.write(new WalletToppedUp(id, intent.getTenantId(), intent.getAmount().kobo(), intent.getPaidAt()));
+				// Actor null: Paystack's confirmation did this, by webhook or reconciliation, not a person.
+				audit.record(new AuditRecord(null, "TOP_UP_PAID", "PAYMENT_INTENT", id,
+						Map.of("tenantId", intent.getTenantId(), "amountKobo", intent.getAmount().kobo(),
+								"gatewayReference", intent.getGatewayReference())));
 				log.info("Top-up paid and wallet credited: intentId={} amountKobo={}", id, intent.getAmount().kobo());
 			}
 			case FAILED -> {

@@ -1,5 +1,7 @@
 package com.theodomart.energy.meter.serviceImpl;
 
+import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.common.domain.Role;
 import com.theodomart.energy.common.error.DuplicateResourceException;
@@ -58,14 +60,17 @@ public class MeterServiceImpl implements MeterService {
 
 	private final OutboxWriter outbox;
 
+	private final AuditService audit;
+
 	private final Clock clock;
 
 	public MeterServiceImpl(MeterRepository meters, OwnershipService ownership, TenancyService tenancies,
-			OutboxWriter outbox, Clock clock) {
+			OutboxWriter outbox, AuditService audit, Clock clock) {
 		this.meters = meters;
 		this.ownership = ownership;
 		this.tenancies = tenancies;
 		this.outbox = outbox;
+		this.audit = audit;
 		this.clock = clock;
 	}
 
@@ -91,6 +96,9 @@ public class MeterServiceImpl implements MeterService {
 			}
 			throw ex;
 		}
+		audit.record(new AuditRecord(landlordId, "METER_REGISTERED", "METER", meter.getId(),
+				Map.of("serialNumber", meter.getSerialNumber(), "gatewayType", meter.getGatewayType().name(),
+						"lowCreditThresholdWh", threshold)));
 		log.info("Meter registered: meterId={} landlordId={}", meter.getId(), landlordId);
 		return toView(meter);
 	}
@@ -114,6 +122,7 @@ public class MeterServiceImpl implements MeterService {
 			}
 			throw ex;
 		}
+		audit.record(new AuditRecord(landlordId, "METER_ASSIGNED", "METER", meterId, Map.of("unitId", unitId)));
 		log.info("Meter assigned: meterId={} unitId={}", meterId, unitId);
 		return toView(meter);
 	}
@@ -134,6 +143,7 @@ public class MeterServiceImpl implements MeterService {
 		meter.suspend(clock.instant());
 		// Flushed so a request that loses the version check fails here, before logging a change that rolled back.
 		meters.flush();
+		auditStatusChange(landlordId, "METER_SUSPENDED", meter, meter.getStatusBeforeSuspension());
 		log.info("Meter suspended: meterId={} landlordId={} from={}", meterId, landlordId,
 				meter.getStatusBeforeSuspension());
 		return toView(meter);
@@ -146,6 +156,7 @@ public class MeterServiceImpl implements MeterService {
 		// No relay command (DESIGN 17.9): a meter resuming into CUTOFF had its relay opened when its credit ran out.
 		meter.resume(clock.instant());
 		meters.flush();
+		auditStatusChange(landlordId, "METER_RESUMED", meter, MeterStatus.SUSPENDED);
 		log.info("Meter resumed: meterId={} landlordId={} to={}", meterId, landlordId, meter.getStatus());
 		return toView(meter);
 	}
@@ -162,6 +173,12 @@ public class MeterServiceImpl implements MeterService {
 			.stream()
 			.collect(Collectors.toMap(Meter::getUnitId, Function.identity()));
 		return active.stream().map(tenancy -> toTenantView(tenancy, meterByUnit.get(tenancy.unitId()))).toList();
+	}
+
+	// Last in each transaction: the audit lock is held until commit, so nothing should queue behind it.
+	private void auditStatusChange(UUID landlordId, String action, Meter meter, MeterStatus from) {
+		audit.record(new AuditRecord(landlordId, action, "METER", meter.getId(),
+				Map.of("from", from.name(), "to", meter.getStatus().name())));
 	}
 
 	private Meter ownedMeter(UUID landlordId, UUID meterId) {
@@ -209,6 +226,7 @@ public class MeterServiceImpl implements MeterService {
 		Meter meter = ownedMeter(landlordId, meterId);
 		meter.clearTamper(clock.instant());
 		meters.flush();
+		auditStatusChange(landlordId, "METER_TAMPER_CLEARED", meter, MeterStatus.TAMPER_SUSPECTED);
 		log.info("Meter tamper suspicion cleared: meterId={} landlordId={} to={}", meterId, landlordId,
 				meter.getStatus());
 		return toView(meter);

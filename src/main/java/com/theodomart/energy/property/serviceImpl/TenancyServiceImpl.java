@@ -1,5 +1,7 @@
 package com.theodomart.energy.property.serviceImpl;
 
+import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.error.DuplicateResourceException;
 import com.theodomart.energy.common.error.ResourceNotFoundException;
 import com.theodomart.energy.common.persistence.ConstraintViolations;
@@ -24,6 +26,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -52,10 +55,13 @@ public class TenancyServiceImpl implements TenancyService {
 
 	private final OutboxWriter outbox;
 
+	private final AuditService audit;
+
 	private final Clock clock;
 
 	public TenancyServiceImpl(TenantInviteRepository invites, TenancyRepository tenancies, OwnershipService ownership,
-			OutboxWriter outbox, Clock clock) {
+			OutboxWriter outbox, AuditService audit, Clock clock) {
+		this.audit = audit;
 		this.invites = invites;
 		this.tenancies = tenancies;
 		this.ownership = ownership;
@@ -83,6 +89,9 @@ public class TenancyServiceImpl implements TenancyService {
 			}
 			throw ex;
 		}
+		// The code itself is a secret until redeemed, so only its id is recorded.
+		audit.record(new AuditRecord(landlordId, "TENANT_INVITE_CREATED", "UNIT", unitId,
+				Map.of("inviteId", invite.getId(), "expiresAt", invite.getExpiresAt().toString())));
 		log.info("Tenant invite created: inviteId={} unitId={}", invite.getId(), unitId);
 		return new InviteView(code, unitId, invite.getExpiresAt());
 	}
@@ -107,6 +116,8 @@ public class TenancyServiceImpl implements TenancyService {
 			throw ex;
 		}
 		invite.accept(tenantId, now);
+		audit.record(new AuditRecord(tenantId, "TENANCY_STARTED", "TENANCY", tenancy.getId(),
+				Map.of("unitId", tenancy.getUnitId(), "inviteId", invite.getId())));
 		log.info("Tenancy started: tenancyId={} unitId={} tenantId={}", tenancy.getId(), tenancy.getUnitId(), tenantId);
 		return toView(tenancy);
 	}
@@ -134,6 +145,8 @@ public class TenancyServiceImpl implements TenancyService {
 		// The meter is settled from this event (DESIGN 17.10): the tenant's unused credit is refunded after the final
 		// reading, outside this request.
 		outbox.write(new TenancyEnded(tenancy.getId(), unitId, tenancy.getTenantId(), landlordId, now));
+		audit.record(new AuditRecord(landlordId, "TENANCY_ENDED", "TENANCY", tenancy.getId(),
+				Map.of("unitId", unitId, "tenantId", tenancy.getTenantId())));
 		log.info("Tenancy ended: tenancyId={} unitId={}", tenancy.getId(), unitId);
 		return toView(tenancy);
 	}

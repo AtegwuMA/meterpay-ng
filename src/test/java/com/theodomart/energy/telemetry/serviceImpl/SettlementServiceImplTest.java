@@ -12,6 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.gateway.service.MeterDevice;
 import com.theodomart.energy.gateway.service.MeterGateway;
@@ -34,6 +36,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,8 +65,10 @@ class SettlementServiceImplTest {
 
 	private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
+	private final AuditService audit = mock();
+
 	private final SettlementServiceImpl service = new SettlementServiceImpl(settlements, meters, credits, gateway, outbox,
-			new SettlementProperties(Duration.ofHours(6), Duration.ofMinutes(5)), transactionManager,
+			new SettlementProperties(Duration.ofHours(6), Duration.ofMinutes(5)), audit, transactionManager,
 			Clock.fixed(NOW, ZoneOffset.UTC), registry);
 
 	private final UUID tenancy = UUID.randomUUID();
@@ -146,6 +151,8 @@ class SettlementServiceImplTest {
 		order.verify(meters).checkCreditThresholds(meter, Energy.ZERO);
 		order.verify(settlements).markSettled(tenancy, "READING", 70_000, 3_000, NOW);
 		verify(outbox).write(new MeterSettled(meter, tenancy, "READING", 70_000, 3_000, ENDED, NOW));
+		verify(audit).record(new AuditRecord(null, "TENANCY_SETTLED", "TENANCY", tenancy, Map.of("meterId", meter,
+				"tenantId", tenant, "settledFrom", "READING", "refundKobo", 70_000L, "refundedWh", 3_000L)));
 		assertThat(registry.get("meterpay.settlements").tag("from", "READING").counter().count()).isEqualTo(1);
 	}
 

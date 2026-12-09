@@ -175,7 +175,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(alerting): detect meter tampering patterns`
 - [x] **M7-03 Notifications port.** `NotificationSender` interface with logging implementation (email/SMS adapters left as extension points).
   - Commit: `feat(alerting): notify tenants and landlords of alerts`
-- [ ] **M7-04 Hash-chained audit log.** `audit_log` table, `AuditService.record`, serialized writes (advisory lock), applied to money, tariff, meter state and tenancy actions, and to admin bootstrap (M3-06a).
+- [x] **M7-04 Hash-chained audit log.** `audit_log` table, `AuditService.record`, serialized writes (advisory lock), applied to money, tariff, meter state and tenancy actions, and to admin bootstrap (M3-06a).
   - Commit: `feat(audit): add hash-chained append-only audit log`
 - [ ] **M7-04a Withdraw a scheduled tariff.** `withdrawn_at` per DESIGN §6.2: one conditional UPDATE, 409 once the version has started, lookups ignore withdrawn rows, partial unique index, audited.
   - Commit: `feat(tariff): let landlords withdraw a scheduled version`

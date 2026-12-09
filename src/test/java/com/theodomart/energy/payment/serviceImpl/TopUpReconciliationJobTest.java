@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Money;
 import com.theodomart.energy.ledger.service.LedgerService;
 import com.theodomart.energy.outbox.service.OutboxWriter;
@@ -54,7 +55,7 @@ class TopUpReconciliationJobTest {
 	private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
 	private final TopUpReconciliationJob job = new TopUpReconciliationJob(intents, gateway,
-			new TopUpSettlement(intents, ledger, outbox, clock),
+			new TopUpSettlement(intents, ledger, outbox, mock(AuditService.class), clock),
 			new ReconciliationProperties(Duration.ofMinutes(5), Duration.ofMinutes(10), Duration.ofMinutes(60), 50),
 			mock(JdbcTemplate.class), mock(PlatformTransactionManager.class), clock);
 

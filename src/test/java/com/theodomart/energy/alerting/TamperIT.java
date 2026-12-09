@@ -118,6 +118,12 @@ class TamperIT extends DeviceCommandIntegrationTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("ACTIVE"))
 			.andExpect(jsonPath("$.creditBalanceWh").value(9000));
+		assertThat(jdbc.queryForObject("""
+				SELECT (payload ->> 'from') || ' ' || (payload ->> 'to') FROM audit_log
+				WHERE target_id = ? AND action = 'METER_TAMPER_CLEARED'
+				""", String.class, meter))
+			.as("a person cleared it, so it is audited")
+			.isEqualTo("TAMPER_SUSPECTED ACTIVE");
 		mvc.perform(authorised(post("/api/v1/meters/" + meter + "/clear-tamper"), landlord))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("ILLEGAL_STATE_TRANSITION"));

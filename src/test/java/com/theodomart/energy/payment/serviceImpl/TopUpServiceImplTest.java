@@ -12,6 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Money;
 import com.theodomart.energy.common.domain.Role;
 import com.theodomart.energy.common.error.IdempotencyConflictException;
@@ -64,7 +65,7 @@ class TopUpServiceImplTest {
 	private final Map<UUID, PaymentIntent> stored = new HashMap<>();
 
 	private final TopUpServiceImpl topUps = new TopUpServiceImpl(intents, gateway, identity,
-			new TopUpSettlement(intents, ledger, outbox, Clock.fixed(NOW, ZoneOffset.UTC)), mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC));
+			new TopUpSettlement(intents, ledger, outbox, mock(AuditService.class), Clock.fixed(NOW, ZoneOffset.UTC)), mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
 	private final UUID tenant = UUID.randomUUID();
 

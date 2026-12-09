@@ -113,6 +113,9 @@ class TenancySettlementIT extends DeviceCommandIntegrationTest {
 		assertThat(refundEntries(tenancy)).isEqualTo(1);
 		assertThat(creditWh()).isZero();
 		assertThat(meterStatus()).isEqualTo("CUTOFF");
+		assertThat(auditActions(tenancy)).as("the tenant joined, the landlord ended it, the final reading settled it")
+			.containsExactly("TENANCY_STARTED " + s.tenantId, "TENANCY_ENDED " + landlordId(),
+					"TENANCY_SETTLED system");
 	}
 
 	@Test
@@ -133,6 +136,9 @@ class TenancySettlementIT extends DeviceCommandIntegrationTest {
 
 		assertThat(refundEntries(tenancy)).isEqualTo(1);
 		assertThat(wallet()).isEqualTo(walletAfter);
+		assertThat(auditActions(tenancy)).as("settled once, audited once")
+			.containsExactly("TENANCY_STARTED " + s.tenantId, "TENANCY_ENDED " + landlordId(),
+					"TENANCY_SETTLED system");
 		assertThat(settlement(tenancy)).containsEntry("settled_from", "READING")
 			.containsEntry("refund_kobo", settled.get("refund_kobo"));
 		assertThat(creditWh()).isZero();
@@ -184,6 +190,12 @@ class TenancySettlementIT extends DeviceCommandIntegrationTest {
 		}
 		assertThat(left).isZero();
 		return refund;
+	}
+
+	private List<String> auditActions(UUID tenancy) {
+		return jdbc.queryForList(
+				"SELECT action || ' ' || coalesce(actor_id::text, 'system') FROM audit_log WHERE target_id = ? ORDER BY seq",
+				String.class, tenancy);
 	}
 
 	private UUID endTenancy() throws Exception {

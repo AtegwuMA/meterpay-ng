@@ -1,5 +1,7 @@
 package com.theodomart.energy.tariff.serviceImpl;
 
+import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.error.DuplicateResourceException;
 import com.theodomart.energy.common.error.InvalidRequestException;
 import com.theodomart.energy.common.persistence.ConstraintViolations;
@@ -16,6 +18,7 @@ import com.theodomart.energy.tariff.service.TariffService;
 import com.theodomart.energy.tariff.service.TariffVersionView;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -44,10 +47,13 @@ public class TariffServiceImpl implements TariffService {
 
 	private final TariffProperties properties;
 
+	private final AuditService audit;
+
 	private final Clock clock;
 
 	public TariffServiceImpl(TariffPlanRepository plans, TariffVersionRepository versions, TaxRateRepository taxRates,
-			OwnershipService ownership, TariffProperties properties, Clock clock) {
+			OwnershipService ownership, TariffProperties properties, AuditService audit, Clock clock) {
+		this.audit = audit;
 		this.plans = plans;
 		this.versions = versions;
 		this.taxRates = taxRates;
@@ -81,6 +87,10 @@ public class TariffServiceImpl implements TariffService {
 			}
 			throw ex;
 		}
+		audit.record(new AuditRecord(landlordId, "TARIFF_VERSION_CREATED", "TARIFF_VERSION", version.getId(),
+				Map.of("buildingId", buildingId, "planId", plan.getId(), "rateKoboPerKwh", version.getRateKoboPerKwh(),
+						"platformFeeBasisPoints", version.getPlatformFeeBasisPoints(), "effectiveFrom",
+						version.getEffectiveFrom().toString())));
 		log.info("Tariff version created: versionId={} buildingId={} effectiveFrom={}", version.getId(), buildingId,
 				version.getEffectiveFrom());
 		return toView(version, plan, activeVersionId(plan, now));

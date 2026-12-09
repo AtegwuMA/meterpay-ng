@@ -1,5 +1,7 @@
 package com.theodomart.energy.vending.serviceImpl;
 
+import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.common.domain.Money;
 import com.theodomart.energy.common.domain.Role;
@@ -39,6 +41,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -83,12 +86,15 @@ public class PurchaseServiceImpl implements PurchaseService {
 
 	private final TransactionTemplate readOnly;
 
+	private final AuditService audit;
+
 	private final Clock clock;
 
 	public PurchaseServiceImpl(EnergyPurchaseRepository purchases, MeterService meters, TenancyService tenancies,
 			BuildingOwnerLookup buildings, TariffService tariffs, PricingCalculator calculator, LedgerService ledger,
-			MeterCreditService credits, OutboxWriter outbox, PlatformTransactionManager transactionManager,
-			Clock clock) {
+			MeterCreditService credits, OutboxWriter outbox, AuditService audit,
+			PlatformTransactionManager transactionManager, Clock clock) {
+		this.audit = audit;
 		this.purchases = purchases;
 		this.meters = meters;
 		this.tenancies = tenancies;
@@ -164,6 +170,10 @@ public class PurchaseServiceImpl implements PurchaseService {
 		boolean wasCutOff = meters.restoreAfterPurchase(meterId, price.energy());
 		outbox.write(new EnergyPurchased(purchaseId, tenantId, meterId, amount.kobo(), price.energy().wh(),
 				wasCutOff, now));
+		// Last: every purchase waits for the audit lock here, so it is held only while this transaction commits.
+		audit.record(new AuditRecord(tenantId, "ENERGY_PURCHASED", "PURCHASE", purchaseId,
+				Map.of("meterId", meterId, "amountKobo", amount.kobo(), "energyWh", price.energy().wh(),
+						"tariffVersionId", pricing.version().id(), "journalEntryId", entry.id())));
 
 		log.info("Energy purchased: purchaseId={} meterId={} amountKobo={} energyWh={} journalEntryId={}", purchaseId,
 				meterId, amount.kobo(), price.energy().wh(), entry.id());

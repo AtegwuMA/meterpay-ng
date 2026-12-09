@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.common.domain.Money;
 import com.theodomart.energy.common.domain.Role;
@@ -97,8 +98,10 @@ class PurchaseServiceImplTest {
 
 	private final SimpleTransactionStatus transaction = new SimpleTransactionStatus();
 
+	private final AuditService audit = mock();
+
 	private final PurchaseServiceImpl service = new PurchaseServiceImpl(purchases, meters, tenancies, buildings,
-			tariffs, calculator, ledger, credits, outbox, transactionManager, Clock.fixed(NOW, ZoneOffset.UTC));
+			tariffs, calculator, ledger, credits, outbox, audit, transactionManager, Clock.fixed(NOW, ZoneOffset.UTC));
 
 	private final UUID tenant = UUID.randomUUID();
 

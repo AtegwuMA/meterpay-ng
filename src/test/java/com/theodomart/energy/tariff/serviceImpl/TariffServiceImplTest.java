@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.security.service.OwnershipService;
 import com.theodomart.energy.tariff.config.TariffProperties;
 import com.theodomart.energy.tariff.domain.TariffPlan;
@@ -46,8 +47,10 @@ class TariffServiceImplTest {
 
 	private final TariffPlan plan = mock();
 
+	private final AuditService audit = mock();
+
 	private final TariffServiceImpl service = new TariffServiceImpl(plans, versions, taxRates,
-			mock(OwnershipService.class), new TariffProperties(200), clock);
+			mock(OwnershipService.class), new TariffProperties(200), audit, clock);
 
 	@BeforeEach
 	void buildingWithAPlan() {

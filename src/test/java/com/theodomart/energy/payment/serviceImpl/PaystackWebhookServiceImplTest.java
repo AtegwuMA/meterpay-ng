@@ -10,6 +10,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Money;
 import com.theodomart.energy.common.error.InvalidRequestException;
 import com.theodomart.energy.ledger.service.AccountRef;
@@ -39,6 +41,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import javax.crypto.Mac;
@@ -69,8 +72,10 @@ class PaystackWebhookServiceImplTest {
 
 	private final JsonMapper json = JsonMapper.builder().build();
 
+	private final AuditService audit = mock();
+
 	private final PaystackWebhookServiceImpl webhooks = new PaystackWebhookServiceImpl(receipts, intents, gateway,
-			new TopUpSettlement(intents, ledger, outbox, Clock.fixed(NOW, ZoneOffset.UTC)), events, json, new PaystackProperties("http://paystack.invalid", SECRET, null, Duration.ofSeconds(1),
+			new TopUpSettlement(intents, ledger, outbox, audit, Clock.fixed(NOW, ZoneOffset.UTC)), events, json, new PaystackProperties("http://paystack.invalid", SECRET, null, Duration.ofSeconds(1),
 					Duration.ofSeconds(1)),
 			mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -100,6 +105,8 @@ class PaystackWebhookServiceImplTest {
 		assertThat(intent.getStatus()).isEqualTo(PaymentStatus.PAID);
 		verify(ledger).post(TopUpSettlement.topUpEntry(intent));
 		verify(outbox).write(new WalletToppedUp(intent.getId(), tenant, 500_000, intent.getPaidAt()));
+		verify(audit).record(new AuditRecord(null, "TOP_UP_PAID", "PAYMENT_INTENT", intent.getId(),
+				Map.of("tenantId", tenant, "amountKobo", 500_000L, "gatewayReference", intent.getId().toString())));
 		verify(receipts).markProcessed(eq(receipt.getId()), any());
 	}
 
@@ -171,6 +178,7 @@ class PaystackWebhookServiceImplTest {
 
 		assertThat(intent.getStatus()).isEqualTo(PaymentStatus.FAILED);
 		verify(ledger, never()).post(any());
+		verify(audit, never()).record(any());
 	}
 
 	@Test
