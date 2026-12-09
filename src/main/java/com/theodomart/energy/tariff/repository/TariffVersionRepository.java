@@ -6,17 +6,35 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 /** A plain Repository, not JpaRepository, so versions have no delete methods to call (DESIGN 5.2 rule 4). */
 public interface TariffVersionRepository extends Repository<TariffVersion, UUID> {
 
 	TariffVersion saveAndFlush(TariffVersion version);
 
+	Optional<TariffVersion> findById(UUID id);
+
 	Page<TariffVersion> findByPlanId(UUID planId, Pageable pageable);
 
-	/** The version in force at that moment: the latest one that has started. */
-	Optional<TariffVersion> findFirstByPlanIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(UUID planId,
-			Instant at);
+	/** The version in force at that moment: the latest one that has started and was not withdrawn. */
+	Optional<TariffVersion> findFirstByPlanIdAndWithdrawnAtIsNullAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+			UUID planId, Instant at);
+
+	/**
+	 * Withdraws the version if it has not started and is not withdrawn already. The condition is the whole rule, in one
+	 * statement, so no read beforehand can be outdated by the time it runs (DESIGN 6.2).
+	 *
+	 * @return 1 if withdrawn, 0 if it had started or was withdrawn already
+	 */
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query(value = """
+			UPDATE tariff_versions SET withdrawn_at = :now
+			WHERE id = :id AND effective_from > :now AND withdrawn_at IS NULL
+			""", nativeQuery = true)
+	int withdraw(@Param("id") UUID id, @Param("now") Instant now);
 
 }

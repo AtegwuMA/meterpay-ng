@@ -118,7 +118,7 @@ class PurchaseServiceImplTest {
 	private final UUID journalEntry = UUID.randomUUID();
 
 	private final ActivePricing pricing = new ActivePricing(new TariffVersionView(tariffVersion, building, "Standard",
-			22_500, 200, NOW.minusSeconds(86_400), true, NOW.minusSeconds(86_400)), 750);
+			22_500, 200, NOW.minusSeconds(86_400), true, NOW.minusSeconds(86_400), null), 750);
 
 	@BeforeEach
 	void anOccupiedPricedMeter() {

@@ -136,7 +136,7 @@ class PricingCalculatorImplTest {
 
 	private static ActivePricing pricing(long rate, int vatBasisPoints, int feeBasisPoints) {
 		TariffVersionView version = new TariffVersionView(UUID.randomUUID(), UUID.randomUUID(), "Standard", rate,
-				feeBasisPoints, START, true, START);
+				feeBasisPoints, START, true, START, null);
 		return new ActivePricing(version, vatBasisPoints);
 	}
 

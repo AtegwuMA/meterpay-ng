@@ -12,7 +12,7 @@ import java.util.UUID;
 /**
  * One price, from one moment onwards. It never changes after it is created: purchases point at the version they
  * were priced with, so editing one would silently rewrite why a past purchase cost what it did. A new price is a
- * new version.
+ * new version. The one exception is {@code withdrawn_at}, set once by SQL before the version starts (M7-04a).
  */
 @Entity
 @Table(name = "tariff_versions")
@@ -38,6 +38,10 @@ public class TariffVersion {
 
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
+
+	// Read only here: written by TariffVersionRepository.withdraw, the single guarded UPDATE.
+	@Column(name = "withdrawn_at", insertable = false, updatable = false)
+	private Instant withdrawnAt;
 
 	protected TariffVersion() {
 		// for JPA
@@ -99,6 +103,11 @@ public class TariffVersion {
 
 	public Instant getCreatedAt() {
 		return createdAt;
+	}
+
+	/** Null while the version stands. */
+	public Instant getWithdrawnAt() {
+		return withdrawnAt;
 	}
 
 	@Override

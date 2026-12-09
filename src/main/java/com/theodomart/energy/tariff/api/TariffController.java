@@ -47,6 +47,12 @@ public class TariffController {
 			.body(version);
 	}
 
+	@PostMapping("/{versionId}/withdraw")
+	public TariffVersionView withdrawVersion(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID buildingId,
+			@PathVariable UUID versionId) {
+		return tariffs.withdrawVersion(user.id(), buildingId, versionId);
+	}
+
 	@GetMapping
 	public PageResponse<TariffVersionView> listVersions(@AuthenticationPrincipal CurrentUser user,
 			@PathVariable UUID buildingId, @RequestParam(defaultValue = "0") @Min(0) int page,

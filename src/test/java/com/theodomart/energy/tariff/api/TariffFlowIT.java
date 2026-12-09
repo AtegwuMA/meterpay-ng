@@ -201,7 +201,7 @@ class TariffFlowIT extends IntegrationTest {
 		assertThat(rateAt(plan, start.minus(1, ChronoUnit.MICROS))).isEqualTo(22_500);
 		assertThat(rateAt(plan, start)).isEqualTo(30_000);
 		assertThat(rateAt(plan, start.plusSeconds(1))).isEqualTo(30_000);
-		assertThat(versions.findFirstByPlanIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(plan,
+		assertThat(versions.findFirstByPlanIdAndWithdrawnAtIsNullAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(plan,
 				Instant.parse("2020-01-01T00:00:00Z")))
 			.isEmpty();
 	}
@@ -319,6 +319,106 @@ class TariffFlowIT extends IntegrationTest {
 		assertRejected(plan, 22_500, 10_000, "ck_tariff_versions_fee");
 	}
 
+	@Test
+	void aScheduledVersionCanBeWithdrawnAndItsMomentUsedAgain() throws Exception {
+		String current = idOf(addVersion(landlord, building, 22_500).andExpect(status().isCreated()));
+		Instant start = future(7);
+		String scheduled = idOf(addVersion(landlord, building, 30_000, start).andExpect(status().isCreated()));
+
+		withdraw(landlord, building, scheduled).andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value(scheduled))
+			.andExpect(jsonPath("$.active").value(false))
+			.andExpect(jsonPath("$.withdrawnAt").isNotEmpty());
+		String replacement = idOf(addVersion(landlord, building, 27_500, start).andExpect(status().isCreated()));
+
+		mvc.perform(authorised(get(tariffsOf(building)), landlord))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.totalElements").value(3))
+			.andExpect(jsonPath("$.content[0].id").value(replacement))
+			.andExpect(jsonPath("$.content[0].withdrawnAt").isEmpty())
+			.andExpect(jsonPath("$.content[1].id").value(scheduled))
+			.andExpect(jsonPath("$.content[1].withdrawnAt").isNotEmpty())
+			.andExpect(jsonPath("$.content[2].id").value(current));
+		UUID plan = plans.findByBuildingId(UUID.fromString(building)).orElseThrow().getId();
+		assertThat(rateAt(plan, start)).as("the replacement, never the withdrawn price").isEqualTo(27_500);
+		assertThat(jdbc.queryForObject("SELECT actor_id::text FROM audit_log WHERE target_id = ?::uuid AND action = ?",
+				String.class, scheduled, "TARIFF_VERSION_WITHDRAWN"))
+			.isEqualTo(landlordId());
+	}
+
+	@Test
+	void aWithdrawnVersionNeverPricesAPurchase() throws Exception {
+		addVersion(landlord, building, 22_500).andExpect(status().isCreated());
+		Instant start = future(7);
+		String scheduled = idOf(addVersion(landlord, building, 30_000, start).andExpect(status().isCreated()));
+
+		withdraw(landlord, building, scheduled).andExpect(status().isOk());
+
+		UUID plan = plans.findByBuildingId(UUID.fromString(building)).orElseThrow().getId();
+		assertThat(rateAt(plan, start.plusSeconds(1))).isEqualTo(22_500);
+	}
+
+	/** It may have priced a purchase already, so it stays; a newer version is how its price ends. */
+	@Test
+	void aVersionThatHasStartedCannotBeWithdrawn() throws Exception {
+		String current = idOf(addVersion(landlord, building, 22_500).andExpect(status().isCreated()));
+
+		withdraw(landlord, building, current).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("ILLEGAL_STATE_TRANSITION"))
+			.andExpect(jsonPath("$.detail")
+				.value("This tariff version has started. Add a newer version to change the price."));
+
+		assertThat(activePricing().map(pricing -> pricing.version().id().toString())).contains(current);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_log WHERE target_id = ?::uuid", Long.class, current))
+			.as("the refusal rolled its audit record back")
+			.isOne();
+	}
+
+	@Test
+	void aVersionCanBeWithdrawnOnce() throws Exception {
+		String scheduled = idOf(addVersion(landlord, building, 30_000, future(7)).andExpect(status().isCreated()));
+		withdraw(landlord, building, scheduled).andExpect(status().isOk());
+
+		withdraw(landlord, building, scheduled).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.detail").value("This tariff version is already withdrawn."));
+	}
+
+	@Test
+	void onlyTheOwningLandlordCanWithdrawAndOnlyThroughItsOwnBuilding() throws Exception {
+		String scheduled = idOf(addVersion(landlord, building, 30_000, future(7)).andExpect(status().isCreated()));
+		String otherBuilding = newBuilding(landlord);
+		String unit = idOf(mvc.perform(authorised(post("/api/v1/buildings/" + building + "/units"), landlord)
+			.content("{\"label\": \"Flat 1\"}")).andExpect(status().isCreated()));
+
+		withdraw(landlordToken(), building, scheduled).andExpect(status().isNotFound());
+		withdraw(landlord, otherBuilding, scheduled).andExpect(status().isNotFound());
+		withdraw(landlord, building, UUID.randomUUID().toString()).andExpect(status().isNotFound());
+		withdraw(tenantOf(landlord, unit), building, scheduled).andExpect(status().isForbidden());
+
+		assertThat(jdbc.queryForObject("SELECT withdrawn_at FROM tariff_versions WHERE id = ?::uuid", Timestamp.class,
+				scheduled))
+			.isNull();
+	}
+
+	@Test
+	void databaseRejectsAWithdrawalAfterTheStartWrittenAroundTheService() throws Exception {
+		String current = idOf(addVersion(landlord, building, 22_500).andExpect(status().isCreated()));
+
+		assertThatThrownBy(() -> jdbc.update(
+				"UPDATE tariff_versions SET withdrawn_at = effective_from + interval '1 second' WHERE id = ?::uuid",
+				current))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("ck_tariff_versions_withdrawn_before_start");
+	}
+
+	private ResultActions withdraw(String token, String building, String version) throws Exception {
+		return mvc.perform(authorised(post(tariffsOf(building) + "/" + version + "/withdraw"), token));
+	}
+
+	private String landlordId() {
+		return jdbc.queryForObject("SELECT landlord_id::text FROM buildings WHERE id = ?::uuid", String.class, building);
+	}
+
 	private void assertRejected(UUID plan, long rate, int fee, String constraint) {
 		assertThatThrownBy(() -> jdbc.update("""
 				INSERT INTO tariff_versions (id, plan_id, rate_kobo_per_kwh, platform_fee_basis_points, effective_from,
@@ -330,7 +430,7 @@ class TariffFlowIT extends IntegrationTest {
 	}
 
 	private long rateAt(UUID plan, Instant at) {
-		return versions.findFirstByPlanIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(plan, at)
+		return versions.findFirstByPlanIdAndWithdrawnAtIsNullAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(plan, at)
 			.orElseThrow()
 			.getRateKoboPerKwh();
 	}

@@ -16,7 +16,19 @@ public interface TariffService {
 	 */
 	TariffVersionView addVersion(UUID landlordId, UUID buildingId, NewTariffVersion command);
 
-	/** Newest effective date first, including versions that have not started. Someone else's building is a 404. */
+	/**
+	 * Withdraws a version that has not started yet (M7-04a), so its start time can be scheduled again. A version
+	 * that is not one of this landlord's building's versions is a 404.
+	 *
+	 * @throws com.theodomart.energy.common.error.IllegalStateTransitionException if the version has started, so it
+	 * may have priced a purchase and can only be followed by a newer one, or was withdrawn already
+	 */
+	TariffVersionView withdrawVersion(UUID landlordId, UUID buildingId, UUID versionId);
+
+	/**
+	 * Newest effective date first, including versions that have not started and withdrawn ones. Someone else's
+	 * building is a 404.
+	 */
 	Page<TariffVersionView> listVersions(UUID landlordId, UUID buildingId, int page, int size);
 
 	/**

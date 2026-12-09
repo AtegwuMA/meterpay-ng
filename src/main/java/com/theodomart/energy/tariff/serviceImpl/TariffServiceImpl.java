@@ -3,7 +3,9 @@ package com.theodomart.energy.tariff.serviceImpl;
 import com.theodomart.energy.audit.service.AuditRecord;
 import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.error.DuplicateResourceException;
+import com.theodomart.energy.common.error.IllegalStateTransitionException;
 import com.theodomart.energy.common.error.InvalidRequestException;
+import com.theodomart.energy.common.error.ResourceNotFoundException;
 import com.theodomart.energy.common.persistence.ConstraintViolations;
 import com.theodomart.energy.security.service.OwnershipService;
 import com.theodomart.energy.tariff.config.TariffProperties;
@@ -18,6 +20,7 @@ import com.theodomart.energy.tariff.service.TariffService;
 import com.theodomart.energy.tariff.service.TariffVersionView;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,7 +38,8 @@ public class TariffServiceImpl implements TariffService {
 
 	private static final Logger log = LoggerFactory.getLogger(TariffServiceImpl.class);
 
-	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "effectiveFrom");
+	// Then newest created: a withdrawn version and its replacement can share a start time.
+	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "effectiveFrom", "createdAt");
 
 	private final TariffPlanRepository plans;
 
@@ -119,6 +123,38 @@ public class TariffServiceImpl implements TariffService {
 					toView(version, plan, version.getId()), vatBasisPointsAt(now))));
 	}
 
+	@Override
+	@Transactional
+	public TariffVersionView withdrawVersion(UUID landlordId, UUID buildingId, UUID versionId) {
+		ownership.requireBuildingOwner(landlordId, buildingId);
+		TariffPlan plan = plans.findByBuildingId(buildingId).orElseThrow(() -> versionNotFound(versionId));
+		TariffVersion version = versions.findById(versionId)
+			.filter(found -> found.getPlanId().equals(plan.getId()))
+			.orElseThrow(() -> versionNotFound(versionId));
+		// Audited first, against the usual "record last": waiting for the audit lock after the UPDATE could carry the
+		// uncommitted withdrawal past the version's start, while purchases still saw it standing. Recorded first, the
+		// time is read only once the lock is held, and a refusal below rolls the record back.
+		audit.record(new AuditRecord(landlordId, "TARIFF_VERSION_WITHDRAWN", "TARIFF_VERSION", versionId,
+				Map.of("buildingId", buildingId, "effectiveFrom", version.getEffectiveFrom().toString())));
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		int changed = versions.withdraw(versionId, now);
+		// Read again either way: the UPDATE cleared the persistence context, and only the row as it is now says why
+		// nothing changed.
+		TariffVersion withdrawn = versions.findById(versionId).orElseThrow();
+		if (changed == 0) {
+			throw new IllegalStateTransitionException(withdrawn.getWithdrawnAt() != null
+					? "This tariff version is already withdrawn."
+					: "This tariff version has started. Add a newer version to change the price.");
+		}
+		log.info("Tariff version withdrawn: versionId={} buildingId={} effectiveFrom={}", versionId, buildingId,
+				withdrawn.getEffectiveFrom());
+		return toView(withdrawn, plan, activeVersionId(plan, now));
+	}
+
+	private static ResourceNotFoundException versionNotFound(UUID versionId) {
+		return new ResourceNotFoundException("Tariff version " + versionId + " not found.");
+	}
+
 	private int vatBasisPointsAt(Instant at) {
 		return taxRates.findFirstByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(at)
 			.orElseThrow(() -> new IllegalStateException("No VAT rate is in force at " + at))
@@ -130,12 +166,14 @@ public class TariffServiceImpl implements TariffService {
 	}
 
 	private Optional<TariffVersion> activeVersion(TariffPlan plan, Instant at) {
-		return versions.findFirstByPlanIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(plan.getId(), at);
+		return versions.findFirstByPlanIdAndWithdrawnAtIsNullAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(plan.getId(),
+				at);
 	}
 
 	private static TariffVersionView toView(TariffVersion v, TariffPlan plan, UUID activeId) {
 		return new TariffVersionView(v.getId(), plan.getBuildingId(), plan.getName(), v.getRateKoboPerKwh(),
-				v.getPlatformFeeBasisPoints(), v.getEffectiveFrom(), v.getId().equals(activeId), v.getCreatedAt());
+				v.getPlatformFeeBasisPoints(), v.getEffectiveFrom(), v.getId().equals(activeId), v.getCreatedAt(),
+				v.getWithdrawnAt());
 	}
 
 }
