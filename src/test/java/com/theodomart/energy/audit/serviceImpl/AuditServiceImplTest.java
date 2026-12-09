@@ -2,17 +2,24 @@ package com.theodomart.energy.audit.serviceImpl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.theodomart.energy.audit.repository.AuditLogRepository;
+import com.theodomart.energy.audit.repository.AuditLogRow;
+import com.theodomart.energy.audit.service.AuditChainProblem;
 import com.theodomart.energy.audit.service.AuditRecord;
+import com.theodomart.energy.audit.service.AuditVerificationView;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -76,6 +83,61 @@ class AuditServiceImplTest {
 		order.verify(log).lockChain();
 		order.verify(log).newestHash();
 		order.verify(log).insert(any(), any(), any(), any(), any(), any(), any(), any(), any());
+	}
+
+	@Test
+	void verifyingReadsPageAfterPageUntilAShortOne() {
+		List<AuditLogRow> rows = chainOf(AuditServiceImpl.PAGE_SIZE + 2);
+		when(log.pageAfter(Long.MIN_VALUE, AuditServiceImpl.PAGE_SIZE))
+			.thenReturn(rows.subList(0, AuditServiceImpl.PAGE_SIZE));
+		long lastOfFirstPage = rows.get(AuditServiceImpl.PAGE_SIZE - 1).seq();
+		when(log.pageAfter(lastOfFirstPage, AuditServiceImpl.PAGE_SIZE))
+			.thenReturn(rows.subList(AuditServiceImpl.PAGE_SIZE, rows.size()));
+
+		AuditVerificationView view = service.verify();
+
+		assertThat(view.intact()).isTrue();
+		assertThat(view.rowsVerified()).isEqualTo(AuditServiceImpl.PAGE_SIZE + 2);
+		assertThat(view.headHash()).isEqualTo(rows.getLast().hash());
+		assertThat(view.checkedAt()).isEqualTo(NOW);
+	}
+
+	@Test
+	void verifyingStopsReadingAtTheFirstBreak() {
+		List<AuditLogRow> rows = chainOf(AuditServiceImpl.PAGE_SIZE);
+		AuditLogRow honest = rows.get(3);
+		rows.set(3, new AuditLogRow(honest.seq(), honest.id(), honest.actorId(), "OTHER", honest.targetType(),
+				honest.targetId(), honest.payloadJson(), honest.prevHash(), honest.hash(), honest.occurredAt()));
+		when(log.pageAfter(Long.MIN_VALUE, AuditServiceImpl.PAGE_SIZE)).thenReturn(rows);
+
+		AuditVerificationView view = service.verify();
+
+		assertThat(view.intact()).isFalse();
+		assertThat(view.problem()).isEqualTo(AuditChainProblem.HASH_MISMATCH);
+		assertThat(view.brokenAtSeq()).isEqualTo(honest.seq());
+		verify(log, never()).pageAfter(eq(rows.getLast().seq()), anyInt());
+	}
+
+	@Test
+	void anEmptyLogIsReadOnce() {
+		when(log.pageAfter(anyLong(), anyInt())).thenReturn(List.of());
+
+		assertThat(service.verify().intact()).isTrue();
+		verify(log).pageAfter(anyLong(), anyInt());
+	}
+
+	private List<AuditLogRow> chainOf(int size) {
+		List<AuditLogRow> rows = new ArrayList<>();
+		String prev = AuditHash.GENESIS;
+		for (int i = 0; i < size; i++) {
+			UUID id = UUID.randomUUID();
+			String payload = "{\"step\": " + i + "}";
+			String hash = AuditHash.of(json, prev, id, actor, "METER_SUSPENDED", "METER", meter, json.readTree(payload),
+					STORED);
+			rows.add(new AuditLogRow(100L + i, id, actor, "METER_SUSPENDED", "METER", meter, payload, prev, hash, STORED));
+			prev = hash;
+		}
+		return rows;
 	}
 
 	private Inserted inserted() {

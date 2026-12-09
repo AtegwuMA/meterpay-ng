@@ -30,6 +30,18 @@ public class AuditLogRepository {
 		return jdbc.queryForList("SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1", String.class);
 	}
 
+	/** Up to {@code limit} rows after {@code afterSeq}, in chain order. Keyset paging, so a long log is never held whole. */
+	public List<AuditLogRow> pageAfter(long afterSeq, int limit) {
+		return jdbc.query("""
+				SELECT seq, id, actor_id, action, target_type, target_id, payload::text AS payload, prev_hash, hash,
+					occurred_at
+				FROM audit_log WHERE seq > ? ORDER BY seq LIMIT ?
+				""", (rs, n) -> new AuditLogRow(rs.getLong("seq"), rs.getObject("id", UUID.class),
+				rs.getObject("actor_id", UUID.class), rs.getString("action"), rs.getString("target_type"),
+				rs.getObject("target_id", UUID.class), rs.getString("payload"), rs.getString("prev_hash"),
+				rs.getString("hash"), rs.getTimestamp("occurred_at").toInstant()), afterSeq, limit);
+	}
+
 	public void insert(UUID id, UUID actorId, String action, String targetType, UUID targetId, String payloadJson,
 			String prevHash, String hash, Instant occurredAt) {
 		jdbc.update("""

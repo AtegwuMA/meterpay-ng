@@ -179,7 +179,7 @@ class AuditLogIT extends IntegrationTest {
 
 	/**
 	 * Walks the whole table, whatever other tests wrote: every row must point at the row before it and hash, as read
-	 * back from Postgres, to the hash stored with it. This is what M7-05 will check in production.
+	 * back from Postgres, to the hash stored with it, as {@code /admin/audit/verify} checks (M7-05).
 	 */
 	private void assertEveryStoredRowHashesToItsHash() {
 		String expectedPrev = AuditHash.GENESIS;

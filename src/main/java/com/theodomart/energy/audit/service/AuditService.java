@@ -11,4 +11,10 @@ public interface AuditService {
 	 */
 	void record(AuditRecord record);
 
+	/**
+	 * Walks the whole chain from its first row and reports the first row that is out of place or changed (M7-05). Reads
+	 * one snapshot, so rows committing meanwhile are left for the next check.
+	 */
+	AuditVerificationView verify();
+
 }

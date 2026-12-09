@@ -179,7 +179,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(audit): add hash-chained append-only audit log`
 - [x] **M7-04a Withdraw a scheduled tariff.** `withdrawn_at` per DESIGN §6.2: one conditional UPDATE, 409 once the version has started, lookups ignore withdrawn rows, partial unique index, audited.
   - Commit: `feat(tariff): let landlords withdraw a scheduled version`
-- [ ] **M7-05 Audit verification.** `GET /admin/audit/verify`; `AuditChainTest.tamperedRowBreaksVerification`.
+- [x] **M7-05 Audit verification.** `GET /admin/audit/verify`; `AuditChainTest.tamperedRowBreaksVerification`.
   - Commit: `feat(audit): verify audit chain integrity`
 - [ ] **M7-06 ADR-0008.**
   - Commit: `docs(adr): record hash-chained audit log`
