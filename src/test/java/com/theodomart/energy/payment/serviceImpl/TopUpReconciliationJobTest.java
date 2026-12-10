@@ -21,6 +21,7 @@ import com.theodomart.energy.payment.service.PaymentGateway.Outcome;
 import com.theodomart.energy.payment.service.PaymentGateway.Verification;
 import com.theodomart.energy.payment.service.PaymentGatewayException;
 import com.theodomart.energy.payment.serviceImpl.TopUpReconciliationJob.Run;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,7 +56,7 @@ class TopUpReconciliationJobTest {
 	private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
 
 	private final TopUpReconciliationJob job = new TopUpReconciliationJob(intents, gateway,
-			new TopUpSettlement(intents, ledger, outbox, mock(AuditService.class), clock),
+			new TopUpSettlement(intents, ledger, outbox, mock(AuditService.class), clock, new SimpleMeterRegistry()),
 			new ReconciliationProperties(Duration.ofMinutes(5), Duration.ofMinutes(10), Duration.ofMinutes(60), 50),
 			mock(JdbcTemplate.class), mock(PlatformTransactionManager.class), clock);
 

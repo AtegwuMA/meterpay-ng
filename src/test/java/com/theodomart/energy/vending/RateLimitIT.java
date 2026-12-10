@@ -98,7 +98,7 @@ class RateLimitIT extends IntegrationTest {
 
 	/** Counted before authentication, so requests with no token, or a bad one, use it up too. */
 	@Test
-	void everythingFromOneIpIsLimitedExceptHealthProbes() throws Exception {
+	void everythingFromOneIpIsLimited() throws Exception {
 		String ip = newIp();
 		int passed = 0;
 		ResultActions last = mvc.perform(from(ip, get("/api/v1/me")));
@@ -113,9 +113,6 @@ class RateLimitIT extends IntegrationTest {
 		assertThat(passed).as("60, and what came back meanwhile").isBetween(60, 119);
 		assertThat(retryAfter(last)).isEqualTo(1);
 		mvc.perform(from(newIp(), get("/api/v1/me"))).andExpect(status().isUnauthorized());
-		for (int i = 0; i < 5; i++) {
-			mvc.perform(from(ip, get("/actuator/health"))).andExpect(status().isOk());
-		}
 	}
 
 	private ResultActions login(String ip, String email) throws Exception {

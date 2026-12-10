@@ -2,6 +2,7 @@ package com.theodomart.energy.payment.serviceImpl;
 
 import com.theodomart.energy.audit.service.AuditRecord;
 import com.theodomart.energy.audit.service.AuditService;
+import com.theodomart.energy.common.tx.AfterCommit;
 import com.theodomart.energy.ledger.service.AccountRef;
 import com.theodomart.energy.ledger.service.EntryType;
 import com.theodomart.energy.ledger.service.JournalEntryCommand;
@@ -13,6 +14,8 @@ import com.theodomart.energy.payment.domain.PaymentStatus;
 import com.theodomart.energy.payment.event.WalletToppedUp;
 import com.theodomart.energy.payment.repository.PaymentIntentRepository;
 import com.theodomart.energy.payment.service.PaymentGateway.Verification;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +34,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class TopUpSettlement {
 
+	static final String PAID_COUNTER = "meterpay.payments.paid";
+
 	static final String TOP_UP_KEY_PREFIX = "topup:";
 
 	private static final Logger log = LoggerFactory.getLogger(TopUpSettlement.class);
@@ -47,13 +52,18 @@ public class TopUpSettlement {
 
 	private final Clock clock;
 
+	private final Counter paid;
+
 	public TopUpSettlement(PaymentIntentRepository intents, LedgerService ledger, OutboxWriter outbox,
-			AuditService audit, Clock clock) {
+			AuditService audit, Clock clock, MeterRegistry metrics) {
 		this.audit = audit;
 		this.intents = intents;
 		this.ledger = ledger;
 		this.outbox = outbox;
 		this.clock = clock;
+		this.paid = Counter.builder(PAID_COUNTER)
+			.description("Top-ups paid and credited to a wallet")
+			.register(metrics);
 	}
 
 	void apply(PaymentIntent intent, Verification verification) {
@@ -89,6 +99,7 @@ public class TopUpSettlement {
 				audit.record(new AuditRecord(null, "TOP_UP_PAID", "PAYMENT_INTENT", id,
 						Map.of("tenantId", intent.getTenantId(), "amountKobo", intent.getAmount().kobo(),
 								"gatewayReference", intent.getGatewayReference())));
+				AfterCommit.run(paid::increment);
 				log.info("Top-up paid and wallet credited: intentId={} amountKobo={}", id, intent.getAmount().kobo());
 			}
 			case FAILED -> {

@@ -194,7 +194,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `perf(tariff): cache active tariff versions in redis`
 - [x] **M8-03 Reports.** Consumption and revenue per building per month (SQL aggregates, no N+1).
   - Commit: `feat(reporting): add building consumption and revenue reports`
-- [ ] **M8-04 Metrics and health.** Custom Micrometer metrics from DESIGN §12, readiness/liveness groups.
+- [x] **M8-04 Metrics and health.** Custom Micrometer metrics from DESIGN §12, Prometheus endpoint and readiness/liveness groups on a private management port (DESIGN §17.20).
   - Commit: `feat(observability): add business metrics and health groups`
 - [ ] **M8-05 OpenAPI polish.** Security scheme, examples, problem detail schemas, tags.
   - Commit: `docs(api): document endpoints and error responses in openapi`
@@ -205,16 +205,18 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
 
 ## M9: Ship (week 12)
 
-- [ ] **M9-01 Dockerfile.** Multi-stage, layered jar, non-root, healthcheck. API and simulator added to compose.
+- [ ] **M9-01 Dockerfile.** Multi-stage, layered jar, non-root, healthcheck on the management port (`localhost:8081/actuator/health/readiness`). API and simulator added to compose, with `MANAGEMENT_ADDRESS=0.0.0.0` and only 8080 published.
   - Commit: `build: add production dockerfile`
 - [ ] **M9-02 Seed data.** `local` profile seeder: landlord, building, 3 units, 3 tenants, 3 meters, tariff, demo credentials in README.
   - Commit: `chore: seed demo data for local runs`
 - [ ] **M9-03 README.** Fill in `README.md` (badges, problem, architecture diagram, run steps, API overview, decisions, testing).
   - Commit: `docs: write project readme`
-- [ ] **M9-04 Deploy.** Prod profile, Nginx config (sets `X-Forwarded-For`, with `FORWARD_HEADERS_STRATEGY=native`, DESIGN §17.17) and systemd/compose files in `deploy/`, deploy to Oracle VM at `meterpay.theodomart.com`, link in README.
+- [ ] **M9-04 Deploy.** Prod profile, Nginx config (sets `X-Forwarded-For`, with `FORWARD_HEADERS_STRATEGY=native`, DESIGN §17.17; proxies only 8080, never 8081, DESIGN §17.20) and systemd/compose files in `deploy/`, deploy to Oracle VM at `meterpay.theodomart.com`, link in README.
   - Commit: `ops: add deployment configuration for oracle vm`
 - [ ] **M9-05 (Optional) Tuya adapter.** `TuyaMeterGateway` behind `tuya` profile using Tuya OpenAPI, contract-tested with WireMock.
   - Commit: `feat(gateway): add tuya smart meter adapter`
+- [ ] **M9-06 (Optional) Monitoring.** Prometheus and Grafana in `docker-compose.yml` under a `monitoring` profile, scraping the API's management port over the Docker network. One provisioned dashboard: payments, vends, reading lag, ledger imbalance. Screenshot in the README.
+  - Commit: `ops: add prometheus and grafana monitoring profile`
 
 ---
 

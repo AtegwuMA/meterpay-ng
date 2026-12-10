@@ -33,6 +33,7 @@ import com.theodomart.energy.payment.service.PaymentGateway.Verification;
 import com.theodomart.energy.payment.service.PaymentGatewayException;
 import com.theodomart.energy.payment.service.TopUpService.StartedTopUp;
 import com.theodomart.energy.payment.service.TopUpView;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -65,7 +66,9 @@ class TopUpServiceImplTest {
 	private final Map<UUID, PaymentIntent> stored = new HashMap<>();
 
 	private final TopUpServiceImpl topUps = new TopUpServiceImpl(intents, gateway, identity,
-			new TopUpSettlement(intents, ledger, outbox, mock(AuditService.class), Clock.fixed(NOW, ZoneOffset.UTC)), mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC));
+			new TopUpSettlement(intents, ledger, outbox, mock(AuditService.class), Clock.fixed(NOW, ZoneOffset.UTC),
+					new SimpleMeterRegistry()),
+			mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
 	private final UUID tenant = UUID.randomUUID();
 

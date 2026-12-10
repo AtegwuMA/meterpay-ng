@@ -24,12 +24,6 @@ final class GlobalRateLimitFilter extends OncePerRequestFilter {
 		this.resolver = resolver;
 	}
 
-	/** A health probe must never be told the app is busy, whoever else shares its address. */
-	@Override
-	protected boolean shouldNotFilter(HttpServletRequest request) {
-		return request.getRequestURI().startsWith("/actuator/health");
-	}
-
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {

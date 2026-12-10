@@ -35,7 +35,7 @@ class CorrelationIdIT extends IntegrationTest {
 
 	@Test
 	void echoesIncomingCorrelationIdOnResponse() throws Exception {
-		mvc.perform(get("/actuator/health").header(CorrelationIdFilter.HEADER, "web-9c1e"))
+		mvc.perform(get("/v3/api-docs").header(CorrelationIdFilter.HEADER, "web-9c1e"))
 			.andExpect(header().string(CorrelationIdFilter.HEADER, "web-9c1e"));
 	}
 

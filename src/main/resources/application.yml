@@ -32,11 +32,28 @@ server:
   # Only behind such a proxy: otherwise a client could choose its own IP. Without it, behind a proxy, everyone shares one.
   forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
 
+# DESIGN 17.20: actuator has a port of its own and no login, so that port must never be published. It listens on this
+# machine only; in a container, MANAGEMENT_ADDRESS=0.0.0.0 opens it to the Docker network. 8080 serves none of this.
 management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState
+        # Only the database: the API carries on without Redis (17.17) or Kafka (8.4). Both still show on the whole
+        # /actuator/health.
+        readiness:
+          include: readinessState,db
 
 meterpay:
   security:

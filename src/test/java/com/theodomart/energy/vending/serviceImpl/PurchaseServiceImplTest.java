@@ -50,6 +50,7 @@ import com.theodomart.energy.vending.service.MeterCreditService;
 import com.theodomart.energy.vending.service.MeterNotOperationalException;
 import com.theodomart.energy.vending.service.PurchaseService.PurchaseResult;
 import com.theodomart.energy.vending.service.QuoteView;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -100,8 +101,11 @@ class PurchaseServiceImplTest {
 
 	private final AuditService audit = mock();
 
+	private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+
 	private final PurchaseServiceImpl service = new PurchaseServiceImpl(purchases, meters, tenancies, buildings,
-			tariffs, calculator, ledger, credits, outbox, audit, transactionManager, Clock.fixed(NOW, ZoneOffset.UTC));
+			tariffs, calculator, ledger, credits, outbox, audit, transactionManager, Clock.fixed(NOW, ZoneOffset.UTC),
+			metrics);
 
 	private final UUID tenant = UUID.randomUUID();
 
@@ -167,6 +171,11 @@ class PurchaseServiceImplTest {
 		order.verify(outbox)
 			.write(new EnergyPurchased(purchaseId, tenant, meter, 200_000, 8_103, false, result.purchase().createdAt()));
 		assertThat(transaction.isRollbackOnly()).isFalse();
+		assertThat(vends()).isEqualTo(1);
+	}
+
+	private double vends() {
+		return metrics.get(PurchaseServiceImpl.VENDS_COUNTER).counter().count();
 	}
 
 	@Test
@@ -220,6 +229,7 @@ class PurchaseServiceImplTest {
 		assertThat(again.purchase().id()).isEqualTo(first.getId());
 		assertThat(again.purchase().energyWh()).isEqualTo(8_103);
 		verifyNoInteractions(ledger, credits, outbox, calculator);
+		assertThat(vends()).isZero();
 	}
 
 	@Test
@@ -255,6 +265,7 @@ class PurchaseServiceImplTest {
 		assertThat(result.purchase().id()).isEqualTo(winner.getId());
 		assertThat(transaction.isRollbackOnly()).as("the ledger entry posted above must not commit").isTrue();
 		verifyNoInteractions(credits, outbox);
+		assertThat(vends()).isZero();
 	}
 
 	@ParameterizedTest

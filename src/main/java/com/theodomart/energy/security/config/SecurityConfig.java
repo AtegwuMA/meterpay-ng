@@ -3,9 +3,13 @@ package com.theodomart.energy.security.config;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -23,6 +27,28 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 // Role checks live on controllers (@PreAuthorize) next to the endpoints they guard, not as URL patterns here.
 @EnableMethodSecurity
 public class SecurityConfig {
+
+	/**
+	 * Actuator needs no token, because only its own port serves it (DESIGN 17.20). Sharing the public port would
+	 * publish the metrics, so the app refuses to start that way.
+	 */
+	public SecurityConfig(Environment environment) {
+		if (ManagementPortType.get(environment) == ManagementPortType.SAME) {
+			throw new IllegalStateException("management.server.port must differ from server.port: actuator has no "
+					+ "authentication and must not be reachable on the public port");
+		}
+	}
+
+	/** Matches only requests that arrive on the management port. */
+	@Bean
+	@Order(1)
+	SecurityFilterChain managementSecurityFilterChain(HttpSecurity http) throws Exception {
+		return http.securityMatcher(EndpointRequest.toAnyEndpoint())
+			.csrf(AbstractHttpConfigurer::disable)
+			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+			.build();
+	}
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
@@ -42,7 +68,8 @@ public class SecurityConfig {
 				// Paystack has no token: the service checks the body's signature instead (DESIGN 11).
 				.requestMatchers(HttpMethod.POST, "/api/v1/webhooks/paystack")
 				.permitAll()
-				.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info")
+				// Nothing is served there on this port: a plain 404 rather than a 401 that hints at something.
+				.requestMatchers("/actuator", "/actuator/**")
 				.permitAll()
 				.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
 				.permitAll()

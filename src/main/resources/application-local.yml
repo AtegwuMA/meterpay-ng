@@ -13,8 +13,3 @@ spring:
     password: ${POSTGRES_PASSWORD:meterpay}
   kafka:
     bootstrap-servers: localhost:${KAFKA_PORT:9092}
-
-management:
-  endpoint:
-    health:
-      show-details: always

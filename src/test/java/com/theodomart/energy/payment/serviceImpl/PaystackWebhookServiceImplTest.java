@@ -34,6 +34,7 @@ import com.theodomart.energy.payment.service.PaymentGateway;
 import com.theodomart.energy.payment.service.PaymentGateway.Outcome;
 import com.theodomart.energy.payment.service.PaymentGateway.Verification;
 import com.theodomart.energy.payment.service.PaymentGatewayException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -74,8 +75,11 @@ class PaystackWebhookServiceImplTest {
 
 	private final AuditService audit = mock();
 
+	private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+
 	private final PaystackWebhookServiceImpl webhooks = new PaystackWebhookServiceImpl(receipts, intents, gateway,
-			new TopUpSettlement(intents, ledger, outbox, audit, Clock.fixed(NOW, ZoneOffset.UTC)), events, json, new PaystackProperties("http://paystack.invalid", SECRET, null, Duration.ofSeconds(1),
+			new TopUpSettlement(intents, ledger, outbox, audit, Clock.fixed(NOW, ZoneOffset.UTC), metrics), events, json,
+			new PaystackProperties("http://paystack.invalid", SECRET, null, Duration.ofSeconds(1),
 					Duration.ofSeconds(1)),
 			mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -108,6 +112,11 @@ class PaystackWebhookServiceImplTest {
 		verify(audit).record(new AuditRecord(null, "TOP_UP_PAID", "PAYMENT_INTENT", intent.getId(),
 				Map.of("tenantId", tenant, "amountKobo", 500_000L, "gatewayReference", intent.getId().toString())));
 		verify(receipts).markProcessed(eq(receipt.getId()), any());
+		assertThat(topUpsPaid()).isEqualTo(1);
+	}
+
+	private double topUpsPaid() {
+		return metrics.get(TopUpSettlement.PAID_COUNTER).counter().count();
 	}
 
 	@Test
@@ -150,6 +159,7 @@ class PaystackWebhookServiceImplTest {
 
 		assertThat(intent.getStatus()).isEqualTo(PaymentStatus.FAILED);
 		assertThat(intent.getFailureReason()).contains("Declined");
+		assertThat(topUpsPaid()).isZero();
 		verify(ledger, never()).post(any());
 		verify(outbox, never()).write(any());
 	}

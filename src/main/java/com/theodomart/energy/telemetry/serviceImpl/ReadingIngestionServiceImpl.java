@@ -1,6 +1,7 @@
 package com.theodomart.energy.telemetry.serviceImpl;
 
 import com.theodomart.energy.common.domain.Energy;
+import com.theodomart.energy.common.tx.AfterCommit;
 import com.theodomart.energy.gateway.service.MeterReading;
 import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.telemetry.config.ReadingIngestionProperties;
@@ -76,24 +77,30 @@ public class ReadingIngestionServiceImpl implements ReadingIngestionService {
 	public IngestOutcome ingest(MeterReading reading) {
 		Instant receivedAt = clock.instant();
 		requireValid(reading, receivedAt);
-		IngestOutcome outcome;
-		if (!readings.insertIfAbsent(reading, receivedAt)) {
-			outcome = IngestOutcome.DUPLICATE;
-		}
-		else if (readings.hasReadingAfter(reading.meterId(), reading.readAt())) {
-			// DESIGN 8.3 step 3: kept as history, but consumption is only ever measured from the newest reading.
-			outcome = IngestOutcome.LATE;
-		}
-		else {
-			outcome = IngestOutcome.STORED;
-			deductConsumption(reading);
-		}
-		ingested.get(outcome).increment();
-		if (outcome != IngestOutcome.DUPLICATE && !reading.readAt().isAfter(receivedAt)) {
-			lag.record(Duration.between(reading.readAt(), receivedAt));
-		}
+		IngestOutcome outcome = store(reading, receivedAt);
+		// A lost optimistic lock at commit sends the reading through here again, and it must count once.
+		AfterCommit.run(() -> count(outcome, reading.readAt(), receivedAt));
 		log.debug("Reading ingested: meterId={} readAt={} outcome={}", reading.meterId(), reading.readAt(), outcome);
 		return outcome;
+	}
+
+	private void count(IngestOutcome outcome, Instant readAt, Instant receivedAt) {
+		ingested.get(outcome).increment();
+		if (outcome != IngestOutcome.DUPLICATE && !readAt.isAfter(receivedAt)) {
+			lag.record(Duration.between(readAt, receivedAt));
+		}
+	}
+
+	private IngestOutcome store(MeterReading reading, Instant receivedAt) {
+		if (!readings.insertIfAbsent(reading, receivedAt)) {
+			return IngestOutcome.DUPLICATE;
+		}
+		if (readings.hasReadingAfter(reading.meterId(), reading.readAt())) {
+			// DESIGN 8.3 step 3: kept as history, but consumption is only ever measured from the newest reading.
+			return IngestOutcome.LATE;
+		}
+		deductConsumption(reading);
+		return IngestOutcome.STORED;
 	}
 
 	/**

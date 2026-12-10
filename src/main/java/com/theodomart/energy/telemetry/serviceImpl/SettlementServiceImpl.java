@@ -3,6 +3,7 @@ package com.theodomart.energy.telemetry.serviceImpl;
 import com.theodomart.energy.audit.service.AuditRecord;
 import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.domain.Energy;
+import com.theodomart.energy.common.tx.AfterCommit;
 import com.theodomart.energy.gateway.service.MeterDevice;
 import com.theodomart.energy.gateway.service.MeterGateway;
 import com.theodomart.energy.gateway.service.MeterReading;
@@ -174,7 +175,7 @@ public class SettlementServiceImpl implements SettlementService {
 		audit.record(new AuditRecord(null, "TENANCY_SETTLED", "TENANCY", pending.tenancyId(),
 				Map.of("meterId", pending.meterId(), "tenantId", pending.tenantId(), "settledFrom", from,
 						"refundKobo", result.refundKobo(), "refundedWh", result.refundedWh())));
-		metrics.counter("meterpay.settlements", "from", from).increment();
+		AfterCommit.run(() -> metrics.counter("meterpay.settlements", "from", from).increment());
 		log.info("Meter settled at tenancy end: tenancyId={} meterId={} from={} refundKobo={} refundedWh={}",
 				pending.tenancyId(), pending.meterId(), from, result.refundKobo(), result.refundedWh());
 	}

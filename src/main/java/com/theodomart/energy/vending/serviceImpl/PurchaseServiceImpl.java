@@ -8,6 +8,7 @@ import com.theodomart.energy.common.domain.Role;
 import com.theodomart.energy.common.error.IdempotencyConflictException;
 import com.theodomart.energy.common.error.InvalidRequestException;
 import com.theodomart.energy.common.error.ResourceNotFoundException;
+import com.theodomart.energy.common.tx.AfterCommit;
 import com.theodomart.energy.ledger.service.AccountRef;
 import com.theodomart.energy.ledger.service.EntryType;
 import com.theodomart.energy.ledger.service.JournalEntryCommand;
@@ -36,6 +37,8 @@ import com.theodomart.energy.vending.service.MeterNotOperationalException;
 import com.theodomart.energy.vending.service.PurchaseService;
 import com.theodomart.energy.vending.service.PurchaseView;
 import com.theodomart.energy.vending.service.QuoteView;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -54,6 +57,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class PurchaseServiceImpl implements PurchaseService {
+
+	static final String VENDS_COUNTER = "meterpay.vends.total";
 
 	static final String REFERENCE_TYPE = "ENERGY_PURCHASE";
 
@@ -90,10 +95,12 @@ public class PurchaseServiceImpl implements PurchaseService {
 
 	private final Clock clock;
 
+	private final Counter vends;
+
 	public PurchaseServiceImpl(EnergyPurchaseRepository purchases, MeterService meters, TenancyService tenancies,
 			BuildingOwnerLookup buildings, TariffService tariffs, PricingCalculator calculator, LedgerService ledger,
 			MeterCreditService credits, OutboxWriter outbox, AuditService audit,
-			PlatformTransactionManager transactionManager, Clock clock) {
+			PlatformTransactionManager transactionManager, Clock clock, MeterRegistry metrics) {
 		this.audit = audit;
 		this.purchases = purchases;
 		this.meters = meters;
@@ -108,6 +115,9 @@ public class PurchaseServiceImpl implements PurchaseService {
 		this.readOnly = new TransactionTemplate(transactionManager);
 		this.readOnly.setReadOnly(true);
 		this.clock = clock;
+		this.vends = Counter.builder(VENDS_COUNTER)
+			.description("Energy purchases made, not counting replayed requests")
+			.register(metrics);
 	}
 
 	@Override
@@ -175,6 +185,7 @@ public class PurchaseServiceImpl implements PurchaseService {
 				Map.of("meterId", meterId, "amountKobo", amount.kobo(), "energyWh", price.energy().wh(),
 						"tariffVersionId", pricing.version().id(), "journalEntryId", entry.id())));
 
+		AfterCommit.run(vends::increment);
 		log.info("Energy purchased: purchaseId={} meterId={} amountKobo={} energyWh={} journalEntryId={}", purchaseId,
 				meterId, amount.kobo(), price.energy().wh(), entry.id());
 		return new PurchaseResult(new PurchaseView(purchaseId, meterId, PurchaseStatus.CREDIT_PUSH_PENDING.name(),
