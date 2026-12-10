@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 import org.slf4j.Logger;
@@ -66,7 +67,8 @@ public class SimulatedReadingProducer {
 	@Autowired
 	public SimulatedReadingProducer(MeterService meters, SimulatedMeterGateway devices,
 			KafkaTemplate<String, String> kafka, ObjectMapper json, Clock clock) {
-		this(meters, devices, kafka, json, clock, RandomGenerator.getDefault());
+		// Not RandomGenerator.getDefault(): its algorithm is in the jdk.random module, which a JRE image leaves out.
+		this(meters, devices, kafka, json, clock, new Random());
 	}
 
 	SimulatedReadingProducer(MeterService meters, SimulatedMeterGateway devices, KafkaTemplate<String, String> kafka,

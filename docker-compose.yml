@@ -55,6 +55,45 @@ services:
       retries: 10
       start_period: 15s
 
+  # The API, with the meter simulator running inside it (DESIGN 17.8). To run the app from source instead, start only
+  # the rest: docker compose up -d postgres redis kafka
+  api:
+    build: .
+    image: meterpay-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-meterpay}
+      POSTGRES_USER: ${POSTGRES_USER:-meterpay}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-meterpay}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SERVER_PORT: 8080
+      FORWARD_HEADERS_STRATEGY: ${FORWARD_HEADERS_STRATEGY:-none}
+      # Opens health and metrics to this network, which is safe only while 8081 stays out of "ports" (DESIGN 17.20).
+      MANAGEMENT_PORT: 8081
+      MANAGEMENT_ADDRESS: 0.0.0.0
+      # No defaults: without these two the app says which is missing and stops.
+      JWT_SECRET: ${JWT_SECRET:-}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_CALLBACK_URL: ${PAYSTACK_CALLBACK_URL:-}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PHONE: ${BOOTSTRAP_ADMIN_PHONE:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    # Longer than the 30 seconds Spring gives running requests to finish.
+    stop_grace_period: 40s
+
 volumes:
   postgres-data:
   kafka-data:

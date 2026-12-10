@@ -552,10 +552,12 @@ Required named tests (portfolio evidence):
 
 ## 14. Local run and deployment
 
-- `docker compose up` starts Postgres, Redis, Kafka (KRaft), the API and the meter simulator with seed data (one landlord, one building, three units, three tenants, three simulated meters).
+- `docker compose up` starts Postgres, Redis, Kafka (KRaft) and the API in the `local` profile, with seed data (M9-02: one landlord, one building, three units, three tenants, three simulated meters). The meter simulator runs inside the API, because it keeps the devices' state in memory. `JWT_SECRET` and `PAYSTACK_SECRET_KEY` must be in `.env`, or the API says which is missing and stops.
+- To run the API from source, start only the rest: `docker compose up -d postgres redis kafka`. Both use port 8080.
+- After a code change, `docker compose up -d --build` rebuilds the image. Compose does not notice by itself.
 - Profiles: `local` (simulator, Paystack test keys or WireMock stub; reads `.env`), `test` (fixed test JWT secret, BCrypt strength 4), `prod` (Tuya optional, JSON logs).
 - Ports and secrets are configured in `.env`, copied from `.env.example`. `JWT_SECRET` has no default: generate one with `openssl rand -base64 48`. From M3-06a: `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PHONE`, `BOOTSTRAP_ADMIN_PASSWORD` (all or none).
-- Dockerfile: multi-stage, layered jar, non-root user. Its healthcheck asks `localhost:8081/actuator/health/readiness`.
+- Dockerfile: multi-stage, layered jar, non-root user (10001) that can write nowhere in `/app`. It runs on a JRE, which has fewer modules than the JDK the tests run on (`jdk.random` is one it lacks), so start the image before a release. `.dockerignore` lets in only what the build needs, so `.env` cannot reach an image. Its healthcheck asks `localhost:8081/actuator/health/readiness`.
 - Port 8080 is the API and the only port published or proxied. Port 8081 is actuator: `MANAGEMENT_ADDRESS` is `127.0.0.1` by default and `0.0.0.0` in a container, with the port left unpublished so only the Docker network reaches it (17.20).
 - PostgreSQL 15 or later in every environment, because V10 uses `UNIQUE NULLS NOT DISTINCT`: an older server fails that migration. Local and test pin `postgres:16-alpine`, and production must match the same major version.
 - Prod target: Oracle Always Free VM behind Nginx, subdomain `meterpay.theodomart.com`, Let's Encrypt.

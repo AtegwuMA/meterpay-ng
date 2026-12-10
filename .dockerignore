@@ -1,0 +1,7 @@
+# Only what the build needs, so a secret such as .env can never reach an image by accident.
+*
+!.mvn
+!mvnw
+!pom.xml
+!src
+src/test
