@@ -41,6 +41,9 @@ public interface IdentityService {
 
 	UserView currentUser(UUID userId);
 
+	/** For startup tasks only. Never answer a client with this: it would reveal who has an account. */
+	boolean isRegistered(String email);
+
 	/**
 	 * Changes the password and signs the user out everywhere, then starts a new session for the caller. All or nothing.
 	 *

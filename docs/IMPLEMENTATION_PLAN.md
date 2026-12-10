@@ -209,7 +209,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
 
 - [x] **M9-01 Dockerfile.** Multi-stage, layered jar, non-root, healthcheck on the management port (`localhost:8081/actuator/health/readiness`). API and simulator added to compose, with `MANAGEMENT_ADDRESS=0.0.0.0` and only 8080 published.
   - Commit: `build: add production dockerfile`
-- [ ] **M9-02 Seed data.** `local` profile seeder: landlord, building, 3 units, 3 tenants, 3 meters, tariff, demo credentials in README.
+- [x] **M9-02 Seed data.** `local` profile seeder: landlord, building, 3 units, 3 tenants, 3 meters, tariff, demo credentials in README.
   - Commit: `chore: seed demo data for local runs`
 - [ ] **M9-03 README.** Fill in `README.md` (badges, problem, architecture diagram, run steps, API overview, decisions, testing).
   - Commit: `docs: write project readme`

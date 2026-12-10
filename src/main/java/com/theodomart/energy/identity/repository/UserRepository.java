@@ -33,6 +33,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 			nativeQuery = true)
 	Optional<UUID> lockIfPasswordIsStill(@Param("id") UUID id, @Param("passwordHash") String passwordHash);
 
+	boolean existsByEmail(String email);
+
 	boolean existsByRole(Role role);
 
 }

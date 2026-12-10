@@ -58,8 +58,8 @@ This starts Postgres, Redis, Kafka, the API and a meter simulator with demo data
 
 | Role | Email | Password |
 |---|---|---|
-| Landlord | landlord@demo.meterpay | (from seeder) |
-| Tenant | tenant1@demo.meterpay | (from seeder) |
+| Landlord | landlord@demo.meterpay | `meterpay-demo` |
+| Tenants | tenant1@demo.meterpay, tenant2@demo.meterpay, tenant3@demo.meterpay | `meterpay-demo` |
 
 Swagger UI: http://localhost:8080/swagger-ui.html
 

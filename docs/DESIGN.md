@@ -116,7 +116,8 @@ com.theodomart.energy
 ├── audit/             append-only hash-chained audit log
 ├── reporting/         consumption and revenue reports
 ├── outbox/            transactional outbox and relay
-└── gateway/           MeterGateway interface, simulator, Tuya adapter
+├── gateway/           MeterGateway interface, simulator, Tuya adapter
+└── demo/              demo data for local runs, not a module: it only calls the others' services
 ```
 
 Inside each feature module:
@@ -552,7 +553,8 @@ Required named tests (portfolio evidence):
 
 ## 14. Local run and deployment
 
-- `docker compose up` starts Postgres, Redis, Kafka (KRaft) and the API in the `local` profile, with seed data (M9-02: one landlord, one building, three units, three tenants, three simulated meters). The meter simulator runs inside the API, because it keeps the devices' state in memory. `JWT_SECRET` and `PAYSTACK_SECRET_KEY` must be in `.env`, or the API says which is missing and stops.
+- `docker compose up` starts Postgres, Redis, Kafka (KRaft) and the API in the `local` profile, with seed data (one landlord, one building, three units, three tenants, three simulated meters). The meter simulator runs inside the API, because it keeps the devices' state in memory. `JWT_SECRET` and `PAYSTACK_SECRET_KEY` must be in `.env`, or the API says which is missing and stops.
+- The seed data (M9-02, `DemoDataSeeder`) is created at the first start in the `local` profile and nowhere else, because its password is in the README. It goes through the services, in one transaction. Wallets start empty: money only enters through a payment, so use a Paystack test card. With no credit, the three meters are cut off within about a minute, and a first purchase turns them on. If the demo landlord exists, a restart changes nothing.
 - To run the API from source, start only the rest: `docker compose up -d postgres redis kafka`. Both use port 8080.
 - After a code change, `docker compose up -d --build` rebuilds the image. Compose does not notice by itself.
 - Profiles: `local` (simulator, Paystack test keys or WireMock stub; reads `.env`), `test` (fixed test JWT secret, BCrypt strength 4), `prod` (Tuya optional, JSON logs).

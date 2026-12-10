@@ -242,6 +242,12 @@ public class IdentityServiceImpl implements IdentityService {
 			.orElseThrow(InvalidCredentialsException::new);
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public boolean isRegistered(String email) {
+		return users.existsByEmail(User.normaliseEmail(email));
+	}
+
 	private static RuntimeException duplicateOrRethrow(DataIntegrityViolationException ex) {
 		String constraint = ConstraintViolations.constraintName(ex);
 		if ("uk_users_email".equals(constraint)) {
