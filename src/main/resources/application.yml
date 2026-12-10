@@ -69,12 +69,14 @@ meterpay:
       issuer: meterpay
     bcrypt-strength: 12
     rate-limits:
-      # DESIGN 11. Login is per IP and email, money (top-ups and purchases together) per user, the rest per IP.
+      # DESIGN 11. Login is per IP and email, password changes and money (top-ups and
+      # purchases together) per user, the rest per IP.
       per-minute:
         global: 300
         login: 5
         register: 10
         refresh: 30
+        password: 5
         money: 20
   identity:
     # DESIGN 11: refresh tokens live 30 days and are rotated on every use.

@@ -26,7 +26,7 @@ class RateLimitPropertiesTest {
 			.get();
 
 		assertThat(limits.perMinute()).isEqualTo(Map.of(RateLimit.GLOBAL, 300, RateLimit.LOGIN, 5, RateLimit.REGISTER,
-				10, RateLimit.REFRESH, 30, RateLimit.MONEY, 20));
+				10, RateLimit.REFRESH, 30, RateLimit.PASSWORD, 5, RateLimit.MONEY, 20));
 	}
 
 	@Test

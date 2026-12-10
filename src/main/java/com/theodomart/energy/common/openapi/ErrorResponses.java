@@ -151,6 +151,7 @@ class ErrorResponses implements OperationCustomizer {
 			case DUPLICATE_RESOURCE -> "A meter with this serial number is already registered.";
 			case UNIT_OCCUPIED -> "This unit already has an active tenancy.";
 			case INVALID_INVITE_CODE -> "This invite code is invalid or has expired. Ask your landlord for a new one.";
+			case INVALID_CURRENT_PASSWORD -> "The current password is not correct.";
 			case IDEMPOTENCY_KEY_REUSED -> "This idempotency key was already used for a different request.";
 			case INSUFFICIENT_WALLET_BALANCE -> "Wallet balance is ₦1,200.00 but the purchase requires ₦2,000.00.";
 			case METER_NOT_OPERATIONAL -> "This meter is suspended and cannot be credited.";

@@ -15,6 +15,7 @@ import com.theodomart.energy.identity.service.AuthTokens;
 import com.theodomart.energy.identity.service.DuplicateAccountException;
 import com.theodomart.energy.identity.service.IdentityService;
 import com.theodomart.energy.identity.service.InvalidCredentialsException;
+import com.theodomart.energy.identity.service.InvalidCurrentPasswordException;
 import com.theodomart.energy.identity.service.InvalidRefreshTokenException;
 import com.theodomart.energy.identity.service.RegisterCommand;
 import com.theodomart.energy.identity.service.UserView;
@@ -98,9 +99,7 @@ public class IdentityServiceImpl implements IdentityService {
 	}
 
 	private User createUser(RegisterCommand command, Role role) {
-		if (command.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
-			throw new InvalidRequestException("Password must be at most " + BCRYPT_MAX_BYTES + " bytes.");
-		}
+		requireHashable(command.password());
 		String phone;
 		try {
 			phone = PhoneNumbers.toE164(command.phone());
@@ -125,22 +124,61 @@ public class IdentityServiceImpl implements IdentityService {
 	@Transactional
 	public AuthTokens login(String email, String password) {
 		Optional<User> found = users.findByEmail(User.normaliseEmail(email));
-		boolean tooLong = password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES;
 		// Always run exactly one BCrypt check, whatever went wrong, so every failure takes the same time.
-		boolean passwordMatches = !tooLong
+		boolean passwordMatches = !isTooLong(password)
 				&& passwordEncoder.matches(password, found.map(User::getPasswordHash).orElse(dummyHash));
 		if (found.isEmpty() || !passwordMatches || found.get().getStatus() != UserStatus.ACTIVE) {
 			log.info("Login failed");
 			throw new InvalidCredentialsException();
 		}
 		User user = found.get();
-		Instant now = clock.instant();
+		// The password may have been changed since it was read above. Without this, a login with the old one could
+		// start a session just after the change had ended them all.
+		if (users.lockIfPasswordIsStill(user.getId(), user.getPasswordHash()).isEmpty()) {
+			log.info("Login failed");
+			throw new InvalidCredentialsException();
+		}
+		AuthTokens session = startSession(user.getId(), user.getRole(), clock.instant());
+		log.info("Login succeeded: userId={}", user.getId());
+		return session;
+	}
+
+	private AuthTokens startSession(UUID userId, Role role, Instant now) {
 		String rawRefresh = OpaqueTokens.generate();
-		RefreshToken refresh = refreshTokens.save(RefreshToken.startFamily(user.getId(),
-				OpaqueTokens.sha256Hex(rawRefresh), now, properties.refreshTokenTtl()));
-		log.info("Login succeeded: userId={} familyId={}", user.getId(), refresh.getFamilyId());
-		return new AuthTokens(tokens.issueAccessToken(user.getId(), user.getRole()), rawRefresh,
-				refresh.getCreatedAt(), refresh.getExpiresAt());
+		RefreshToken refresh = refreshTokens.save(RefreshToken.startFamily(userId, OpaqueTokens.sha256Hex(rawRefresh),
+				now, properties.refreshTokenTtl()));
+		return new AuthTokens(tokens.issueAccessToken(userId, role), rawRefresh, refresh.getCreatedAt(),
+				refresh.getExpiresAt());
+	}
+
+	@Override
+	@Transactional
+	public AuthTokens changePassword(UUID userId, String currentPassword, String newPassword) {
+		requireHashable(newPassword);
+		// Locked until commit, so no login or refresh can add a session that the revocation below would miss.
+		User user = users.findByIdForUpdate(userId)
+			.filter(found -> found.getStatus() == UserStatus.ACTIVE)
+			.orElseThrow(InvalidCredentialsException::new);
+		if (isTooLong(currentPassword) || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+			log.info("Password change refused, wrong current password: userId={}", userId);
+			throw new InvalidCurrentPasswordException();
+		}
+		Instant now = clock.instant();
+		user.changePassword(passwordEncoder.encode(newPassword), now);
+		int revoked = refreshTokens.revokeAllOf(userId, now);
+		AuthTokens session = startSession(userId, user.getRole(), now);
+		log.info("Password changed: userId={} revokedTokens={}", userId, revoked);
+		return session;
+	}
+
+	private static boolean isTooLong(String password) {
+		return password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES;
+	}
+
+	private static void requireHashable(String password) {
+		if (isTooLong(password)) {
+			throw new InvalidRequestException("Password must be at most " + BCRYPT_MAX_BYTES + " bytes.");
+		}
 	}
 
 	/*
@@ -151,7 +189,10 @@ public class IdentityServiceImpl implements IdentityService {
 	@Transactional(noRollbackFor = InvalidRefreshTokenException.class)
 	public AuthTokens refresh(String refreshToken) {
 		Instant now = clock.instant();
-		RefreshToken current = refreshTokens.findByTokenHashForUpdate(OpaqueTokens.sha256Hex(refreshToken))
+		String tokenHash = OpaqueTokens.sha256Hex(refreshToken);
+		// The user before the token, the order a password change takes them in. The other way round they could deadlock.
+		Optional<User> owner = refreshTokens.findUserIdByTokenHash(tokenHash).flatMap(users::findByIdForShare);
+		RefreshToken current = refreshTokens.findByTokenHashForUpdate(tokenHash)
 			.orElseThrow(InvalidRefreshTokenException::new);
 
 		if (current.isRetired()) {
@@ -165,9 +206,7 @@ public class IdentityServiceImpl implements IdentityService {
 		if (!current.isUsable(now)) {
 			throw new InvalidRefreshTokenException();
 		}
-		User user = users.findById(current.getUserId())
-			.filter(u -> u.getStatus() == UserStatus.ACTIVE)
-			.orElse(null);
+		User user = owner.filter(u -> u.getStatus() == UserStatus.ACTIVE).orElse(null);
 		if (user == null) {
 			refreshTokens.revokeFamily(current.getFamilyId(), now);
 			throw new InvalidRefreshTokenException();

@@ -87,6 +87,11 @@ public class User {
 		return requireText(email, "email").strip().toLowerCase(Locale.ROOT);
 	}
 
+	public void changePassword(String newPasswordHash, Instant now) {
+		this.passwordHash = requireText(newPasswordHash, "newPasswordHash");
+		this.updatedAt = Objects.requireNonNull(now, "now");
+	}
+
 	private static String requireE164(String phone) {
 		String value = requireText(phone, "phone").strip();
 		if (!E164.matcher(value).matches()) {

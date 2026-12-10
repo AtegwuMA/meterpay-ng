@@ -19,7 +19,7 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 class RedisRateLimiterTest {
 
 	private static final RateLimitProperties ONE_EACH = new RateLimitProperties(Map.of(RateLimit.GLOBAL, 1,
-			RateLimit.LOGIN, 1, RateLimit.REGISTER, 1, RateLimit.REFRESH, 1, RateLimit.MONEY, 1));
+			RateLimit.LOGIN, 1, RateLimit.REGISTER, 1, RateLimit.REFRESH, 1, RateLimit.PASSWORD, 1, RateLimit.MONEY, 1));
 
 	private final MutableClock clock = new MutableClock();
 

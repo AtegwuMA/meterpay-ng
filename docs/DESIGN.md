@@ -369,13 +369,13 @@ All endpoints under `/api/v1`. JSON. Pagination via `page` (default 0) and `size
 | POST | /auth/logout | authenticated |
 | GET | /me | authenticated |
 | GET | /me/tenancies | TENANT (M2-07) |
-| POST | /me/password | authenticated (M8-07) |
+| POST | /me/password | authenticated |
 | POST | /tenancies/redeem | TENANT (M3-02a) |
 
 - `register` body: `email`, `phone`, `password` (at least 10 characters, at most 72 bytes), `fullName`, optional `inviteCode` (present means TENANT, absent means LANDLORD). Returns 201 with the user.
 - `login` and `refresh` return `accessToken`, `tokenType` (`Bearer`), `expiresIn`, `refreshToken`, `refreshTokenExpiresIn` (seconds).
 - `refresh` and `logout` bodies: `refreshToken`. `logout` revokes that session's token family and always returns 204, so it cannot probe which tokens exist. The access token stays valid until it expires.
-- `/me/password` body: `currentPassword`, `newPassword`. Revokes every refresh token family, so a stolen session does not survive, then returns a fresh token pair so the caller stays signed in. A wrong current password is 422, not 401: clients treat 401 as an expired session.
+- `/me/password` body: `currentPassword`, `newPassword`. Revokes every refresh token family, so a stolen session does not survive, then returns a fresh token pair so the caller stays signed in. A wrong current password is 422, not 401: clients treat 401 as an expired session. The new password follows the registration rules. Details in section 11.
 - `/me/tenancies` returns `{ tenancies: [...] }`, active tenancies only, newest first. Each has `tenancyId`, `buildingId`, `buildingName`, `unitId`, `unitLabel`, `startsOn` and `meter` (`id`, `serialNumber`, `status`, `creditBalanceWh`, or null if the unit has no meter). Not paged, because a tenant has only a few; it is an object so paging or other fields can be added later without breaking clients. Credit reads 0 until purchases exist (M5-02).
 - `/tenancies/redeem` body: `inviteCode`. Returns 201 with the tenancy. The same code rules and errors as registering with a code: 422 `INVALID_INVITE_CODE` for any unusable code, 409 `UNIT_OCCUPIED`.
 
@@ -483,7 +483,7 @@ A single `@RestControllerAdvice` maps exceptions to RFC 9457 `ProblemDetail`:
 | `UnitOccupiedException` | 409 | UNIT_OCCUPIED |
 | `IdempotencyConflictException` (same key, different body) | 422 | IDEMPOTENCY_KEY_REUSED |
 | `InvalidInviteCodeException` (unknown, used, cancelled or expired, all alike) | 422 | INVALID_INVITE_CODE |
-| `InvalidCurrentPasswordException` (M8-07) | 422 | INVALID_CURRENT_PASSWORD |
+| `InvalidCurrentPasswordException` | 422 | INVALID_CURRENT_PASSWORD |
 | `InsufficientWalletBalanceException` | 422 | INSUFFICIENT_WALLET_BALANCE |
 | `MeterNotOperationalException` | 422 | METER_NOT_OPERATIONAL |
 | `RateLimitExceededException` | 429 | RATE_LIMITED (+ `Retry-After`) |
@@ -501,12 +501,13 @@ Failures inside the security filter chain never reach `@RestControllerAdvice`, s
 - Login: one message and exactly one BCrypt check for an unknown email, a wrong password and a disabled account (a dummy hash when the email is unknown), so neither the body nor the timing reveals which emails are registered.
 - Access token: JWT, 15 minutes, HS256 secret from env (`JWT_SECRET`, at least 32 bytes, or the app refuses to start), claims `iss`, `sub`, `iat`, `exp`, `role` and no personal data. The algorithm is pinned to HS256, with 30 seconds of clock skew allowed.
 - Refresh token: opaque random 256-bit, stored as SHA-256, 30 days from each rotation, rotated on every use. Reuse of a rotated token revokes the whole family, and that revocation is committed even though the request fails with 401. The row is locked during refresh, so of several concurrent uses exactly one succeeds and the rest count as reuse. A disabled user's family is revoked on their next refresh.
+- Changing the password (M8-07) locks the user's row until commit. Login and refresh take a shared lock on it before they add a token, and login checks the hash again under that lock, so no session that started with the old password outlives the change. Both take the user's row before the token's, so they cannot deadlock. Access tokens already issued to other devices work until they expire, at most 15 minutes.
 - Ownership checks live in services, not only in controllers: `OwnershipService` for buildings and units. A meter has its own `landlord_id`, checked in `MeterServiceImpl`. Role checks use `@PreAuthorize` on controllers.
 - `/me` reloads the user, so a valid token for a disabled user gets 401 there. Other endpoints trust the token until it expires, at most 15 minutes, accepted for v1 (17.15).
 - Invite codes: see 8.5.
 - The first ADMIN: see 17.
 - Paystack webhook: HMAC-SHA512 of the raw body with the secret key, compared in constant time. Endpoint excluded from JWT but rate limited and IP allowlist optional.
-- Rate limits (Bucket4j + Redis, M8-01): login 5/min per IP+email, register 10/min and refresh 30/min per IP, money endpoints (`POST /wallet/top-ups` and `POST /meters/{id}/purchases` together) 20/min per user, global 300/min per IP. Over a limit is 429 with `Retry-After`. Details in 17.17.
+- Rate limits (Bucket4j + Redis, M8-01): login 5/min per IP+email, register 10/min and refresh 30/min per IP, password changes 5/min per user (a stolen access token must not be enough to guess the password), money endpoints (`POST /wallet/top-ups` and `POST /meters/{id}/purchases` together) 20/min per user, global 300/min per IP. Over a limit is 429 with `Retry-After`. Details in 17.17.
 - No secrets in the repo. `.env.example` documents every variable.
 - CORS restricted to configured frontend origins.
 

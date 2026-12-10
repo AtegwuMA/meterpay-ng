@@ -49,4 +49,5 @@ meterpay:
         login: 1000000
         register: 1000000
         refresh: 1000000
+        password: 1000000
         money: 1000000

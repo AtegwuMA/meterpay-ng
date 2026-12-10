@@ -23,6 +23,7 @@ public enum ErrorCode {
 	DUPLICATE_RESOURCE(HttpStatus.CONFLICT, "Resource already exists"),
 	UNIT_OCCUPIED(HttpStatus.CONFLICT, "Unit occupied"),
 	INVALID_INVITE_CODE(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid invite code"),
+	INVALID_CURRENT_PASSWORD(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid current password"),
 	IDEMPOTENCY_KEY_REUSED(HttpStatus.UNPROCESSABLE_CONTENT, "Idempotency key reused"),
 	INSUFFICIENT_WALLET_BALANCE(HttpStatus.UNPROCESSABLE_CONTENT, "Insufficient wallet balance"),
 	METER_NOT_OPERATIONAL(HttpStatus.UNPROCESSABLE_CONTENT, "Meter not operational"),

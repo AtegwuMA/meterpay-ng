@@ -67,6 +67,18 @@ class UserTest {
 	}
 
 	@Test
+	void changingThePasswordReplacesOnlyTheHash() {
+		User user = User.create("ada@example.com", "+2348031234567", HASH, "Ada Obi", Role.TENANT, NOW);
+
+		user.changePassword("new-hash", NOW.plusSeconds(60));
+
+		assertThat(user.getPasswordHash()).isEqualTo("new-hash");
+		assertThat(user.getUpdatedAt()).isEqualTo(NOW.plusSeconds(60));
+		assertThat(user.getCreatedAt()).isEqualTo(NOW);
+		assertThatThrownBy(() -> user.changePassword(" ", NOW)).isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
 	void equalityIsByIdOnly() {
 		User ada = User.create("ada@example.com", "+2348031234567", HASH, "Ada Obi", Role.TENANT, NOW);
 		User twin = User.create("ada@example.com", "+2348031234567", HASH, "Ada Obi", Role.TENANT, NOW);

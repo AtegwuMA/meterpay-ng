@@ -99,4 +99,16 @@ public class AuthController {
 		return UserResponse.from(identity.currentUser(currentUser.id()));
 	}
 
+	@PostMapping("/me/password")
+	@Operation(summary = "Change your password",
+			description = "Signs out every device, then returns new tokens so this one stays signed in. Access tokens "
+					+ "other devices already hold work until they expire, at most 15 minutes.")
+	@ApiErrors(ErrorCode.INVALID_CURRENT_PASSWORD)
+	public TokenResponse changePassword(@AuthenticationPrincipal CurrentUser currentUser,
+			@Valid @RequestBody ChangePasswordRequest request) {
+		limiter.check(RateLimit.PASSWORD, currentUser.id().toString());
+		return TokenResponse
+			.from(identity.changePassword(currentUser.id(), request.currentPassword(), request.newPassword()));
+	}
+
 }

@@ -197,7 +197,7 @@ class RedisRateLimiterIT {
 
 	private RedisRateLimiter limiter(int login) {
 		return new RedisRateLimiter(new RedisBuckets(connections, clock), new RateLimitProperties(Map.of(
-				RateLimit.GLOBAL, 5, RateLimit.LOGIN, login, RateLimit.REGISTER, 5, RateLimit.REFRESH, 5, RateLimit.MONEY,
+				RateLimit.GLOBAL, 5, RateLimit.LOGIN, login, RateLimit.REGISTER, 5, RateLimit.REFRESH, 5, RateLimit.PASSWORD, 5, RateLimit.MONEY,
 				5)), clock);
 	}
 

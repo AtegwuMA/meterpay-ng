@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.theodomart.energy.IntegrationTest;
+import com.theodomart.energy.identity.service.IdentityService;
+import com.theodomart.energy.identity.service.RegisterCommand;
 import com.theodomart.energy.ledger.service.LedgerService;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -28,17 +30,21 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 @TestPropertySource(properties = { "meterpay.security.rate-limits.per-minute.global=60",
 		"meterpay.security.rate-limits.per-minute.login=2", "meterpay.security.rate-limits.per-minute.register=4",
-		"meterpay.security.rate-limits.per-minute.refresh=2", "meterpay.security.rate-limits.per-minute.money=3" })
+		"meterpay.security.rate-limits.per-minute.refresh=2",
+		"meterpay.security.rate-limits.per-minute.password=2", "meterpay.security.rate-limits.per-minute.money=3" })
 class RateLimitIT extends IntegrationTest {
 
 	private final MockMvc mvc;
 
 	private final LedgerService ledger;
 
+	private final IdentityService identity;
+
 	@Autowired
-	RateLimitIT(MockMvc mvc, LedgerService ledger) {
+	RateLimitIT(MockMvc mvc, LedgerService ledger, IdentityService identity) {
 		this.mvc = mvc;
 		this.ledger = ledger;
+		this.identity = identity;
 	}
 
 	@Test
@@ -94,6 +100,31 @@ class RateLimitIT extends IntegrationTest {
 		mvc.perform(authorised(get("/api/v1/wallet"), s.tenant)).andExpect(status().isOk());
 		String neighbour = s.tenantOf(s.newUnit("Flat 2"));
 		s.buy(neighbour, s.meter, "buy-1", 100_000).andExpect(status().isNotFound());
+	}
+
+	/** Or a stolen access token could be used to guess the password. */
+	@Test
+	void passwordChangesAreLimitedPerUserWhateverTheIp() throws Exception {
+		String token = newUsersToken();
+		changePassword(newIp(), token).andExpect(status().isUnprocessableContent());
+		changePassword(newIp(), token).andExpect(status().isUnprocessableContent());
+
+		changePassword(newIp(), token).andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+		changePassword(newIp(), newUsersToken()).andExpect(status().isUnprocessableContent());
+	}
+
+	/** Straight from the service, because registering over HTTP would use up the limit the other tests share. */
+	private String newUsersToken() {
+		String email = "user-" + UUID.randomUUID() + "@example.com";
+		identity.registerLandlord(new RegisterCommand(email,
+				"+234803" + ThreadLocalRandom.current().nextInt(1_000_000, 10_000_000), "correct-horse-battery", "Ada Obi"));
+		return identity.login(email, "correct-horse-battery").accessToken().value();
+	}
+
+	private ResultActions changePassword(String ip, String token) throws Exception {
+		return mvc.perform(authorised(from(ip, post("/api/v1/me/password")), token)
+			.content("{\"currentPassword\": \"a-wrong-guess\", \"newPassword\": \"a-longer-better-password\"}"));
 	}
 
 	/** Counted before authentication, so requests with no token, or a bad one, use it up too. */

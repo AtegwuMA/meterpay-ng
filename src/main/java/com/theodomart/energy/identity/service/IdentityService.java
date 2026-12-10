@@ -41,4 +41,12 @@ public interface IdentityService {
 
 	UserView currentUser(UUID userId);
 
+	/**
+	 * Changes the password and signs the user out everywhere, then starts a new session for the caller. All or nothing.
+	 *
+	 * @throws InvalidCurrentPasswordException if {@code currentPassword} is wrong; every session stays as it was
+	 * @throws InvalidCredentialsException if the user no longer exists or is disabled
+	 */
+	AuthTokens changePassword(UUID userId, String currentPassword, String newPassword);
+
 }
