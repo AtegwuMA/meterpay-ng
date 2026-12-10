@@ -13,6 +13,8 @@ public interface TariffService {
 	 * @throws com.theodomart.energy.common.error.InvalidRequestException if the rate is not positive or the effective
 	 * date is in the past
 	 * @throws com.theodomart.energy.common.error.DuplicateResourceException if a version already starts at that moment
+	 * @throws com.theodomart.energy.common.error.TemporarilyUnavailableException if the cached price cannot be dropped,
+	 * with nothing saved
 	 */
 	TariffVersionView addVersion(UUID landlordId, UUID buildingId, NewTariffVersion command);
 
@@ -22,6 +24,8 @@ public interface TariffService {
 	 *
 	 * @throws com.theodomart.energy.common.error.IllegalStateTransitionException if the version has started, so it
 	 * may have priced a purchase and can only be followed by a newer one, or was withdrawn already
+	 * @throws com.theodomart.energy.common.error.TemporarilyUnavailableException if the cached price cannot be dropped,
+	 * with nothing saved
 	 */
 	TariffVersionView withdrawVersion(UUID landlordId, UUID buildingId, UUID versionId);
 
@@ -35,7 +39,7 @@ public interface TariffService {
 	 * The building's latest version that has started and the VAT rate in force, read at one single moment so a
 	 * purchase at midnight cannot mix yesterday's price with today's VAT. Empty if the building has no tariff yet, or
 	 * only future-dated ones. No ownership check: purchases price tenants' energy with this, and tenants do not own
-	 * buildings.
+	 * buildings. The price may come from the cache (DESIGN 17.18), the VAT rate never does.
 	 *
 	 * @throws IllegalStateException if no VAT rate is in force: the migrations seed one, so this is a broken database
 	 */

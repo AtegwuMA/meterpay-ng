@@ -2,6 +2,7 @@ package com.theodomart.energy.tariff.repository;
 
 import com.theodomart.energy.tariff.domain.TariffVersion;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -23,6 +24,15 @@ public interface TariffVersionRepository extends Repository<TariffVersion, UUID>
 	/** The version in force at that moment: the latest one that has started and was not withdrawn. */
 	Optional<TariffVersion> findFirstByPlanIdAndWithdrawnAtIsNullAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
 			UUID planId, Instant at);
+
+	/** Standing versions that start after {@code after}, up to and including {@code until}, earliest first. */
+	@Query("""
+			SELECT v FROM TariffVersion v
+			WHERE v.planId = :planId AND v.withdrawnAt IS NULL AND v.effectiveFrom > :after AND v.effectiveFrom <= :until
+			ORDER BY v.effectiveFrom
+			""")
+	List<TariffVersion> findStarting(@Param("planId") UUID planId, @Param("after") Instant after,
+			@Param("until") Instant until);
 
 	/**
 	 * Withdraws the version if it has not started and is not withdrawn already. The condition is the whole rule, in one

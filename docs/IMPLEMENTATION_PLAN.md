@@ -190,7 +190,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
 
 - [x] **M8-01 Rate limiting.** Bucket4j + Redis, limits from DESIGN §11, 429 with `Retry-After`.
   - Commit: `feat(security): add redis-backed rate limiting`
-- [ ] **M8-02 Tariff caching.** Redis cache for active tariff version, evicted on new version.
+- [x] **M8-02 Tariff caching.** Redis cache for active tariff version, evicted on new version.
   - Commit: `perf(tariff): cache active tariff versions in redis`
 - [ ] **M8-03 Reports.** Consumption and revenue per building per month (SQL aggregates, no N+1).
   - Commit: `feat(reporting): add building consumption and revenue reports`

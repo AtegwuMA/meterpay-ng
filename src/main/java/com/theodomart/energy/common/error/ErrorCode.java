@@ -28,6 +28,7 @@ public enum ErrorCode {
 	METER_NOT_OPERATIONAL(HttpStatus.UNPROCESSABLE_CONTENT, "Meter not operational"),
 	RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests"),
 	PAYMENT_GATEWAY_ERROR(HttpStatus.BAD_GATEWAY, "Payment gateway error"),
+	TEMPORARILY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Temporarily unavailable"),
 	INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Internal error");
 
 	private static final String TYPE_BASE = "https://meterpay.theodomart.com/problems/";

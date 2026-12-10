@@ -19,11 +19,14 @@ import com.theodomart.energy.tariff.service.NewTariffVersion;
 import com.theodomart.energy.tariff.service.TariffService;
 import com.theodomart.energy.tariff.service.TariffVersionView;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,6 +44,9 @@ public class TariffServiceImpl implements TariffService {
 	// Then newest created: a withdrawn version and its replacement can share a start time.
 	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "effectiveFrom", "createdAt");
 
+	/** Twice the life of a cache entry, so a clock a little off still cannot miss a price that starts during it. */
+	private static final Duration UPCOMING = TariffCache.TTL.multipliedBy(2);
+
 	private final TariffPlanRepository plans;
 
 	private final TariffVersionRepository versions;
@@ -53,10 +59,14 @@ public class TariffServiceImpl implements TariffService {
 
 	private final AuditService audit;
 
+	private final TariffCache cache;
+
 	private final Clock clock;
 
 	public TariffServiceImpl(TariffPlanRepository plans, TariffVersionRepository versions, TaxRateRepository taxRates,
-			OwnershipService ownership, TariffProperties properties, AuditService audit, Clock clock) {
+			OwnershipService ownership, TariffProperties properties, AuditService audit, TariffCache cache,
+			Clock clock) {
+		this.cache = cache;
 		this.audit = audit;
 		this.plans = plans;
 		this.versions = versions;
@@ -91,6 +101,7 @@ public class TariffServiceImpl implements TariffService {
 			}
 			throw ex;
 		}
+		cache.dropOnCommit(buildingId);
 		audit.record(new AuditRecord(landlordId, "TARIFF_VERSION_CREATED", "TARIFF_VERSION", version.getId(),
 				Map.of("buildingId", buildingId, "planId", plan.getId(), "rateKoboPerKwh", version.getRateKoboPerKwh(),
 						"platformFeeBasisPoints", version.getPlatformFeeBasisPoints(), "effectiveFrom",
@@ -118,9 +129,22 @@ public class TariffServiceImpl implements TariffService {
 	@Transactional(readOnly = true)
 	public Optional<ActivePricing> findActivePricing(UUID buildingId) {
 		Instant now = clock.instant();
-		return plans.findByBuildingId(buildingId)
-			.flatMap(plan -> activeVersion(plan, now).map(version -> new ActivePricing(
-					toView(version, plan, version.getId()), vatBasisPointsAt(now))));
+		return cache.find(buildingId, now)
+			.or(() -> loadActiveVersion(buildingId, now))
+			.map(version -> new ActivePricing(version, vatBasisPointsAt(now)));
+	}
+
+	/** From the database, leaving a copy for the next one who asks. A building without a price is not remembered. */
+	private Optional<TariffVersionView> loadActiveVersion(UUID buildingId, Instant now) {
+		return plans.findByBuildingId(buildingId).flatMap(plan -> activeVersion(plan, now).map(active -> {
+			// Each is marked active, because it is only ever handed out while it is the one in force.
+			List<TariffVersionView> views = Stream
+				.concat(Stream.of(active), versions.findStarting(plan.getId(), now, now.plus(UPCOMING)).stream())
+				.map(version -> toView(version, plan, version.getId()))
+				.toList();
+			cache.store(buildingId, views);
+			return views.getFirst();
+		}));
 	}
 
 	@Override
@@ -146,6 +170,7 @@ public class TariffServiceImpl implements TariffService {
 					? "This tariff version is already withdrawn."
 					: "This tariff version has started. Add a newer version to change the price.");
 		}
+		cache.dropOnCommit(buildingId);
 		log.info("Tariff version withdrawn: versionId={} buildingId={} effectiveFrom={}", versionId, buildingId,
 				withdrawn.getEffectiveFrom());
 		return toView(withdrawn, plan, activeVersionId(plan, now));

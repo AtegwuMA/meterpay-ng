@@ -23,6 +23,7 @@ import com.theodomart.energy.tariff.repository.TariffPlanRepository;
 import com.theodomart.energy.tariff.repository.TariffVersionRepository;
 import com.theodomart.energy.tariff.repository.TaxRateRepository;
 import com.theodomart.energy.tariff.service.ActivePricing;
+import com.theodomart.energy.tariff.service.TariffVersionView;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -55,11 +56,14 @@ class TariffServiceImplTest {
 
 	private final AuditService audit = mock();
 
+	private final TariffCache cache = mock();
+
 	private final TariffServiceImpl service = new TariffServiceImpl(plans, versions, taxRates,
-			mock(OwnershipService.class), new TariffProperties(200), audit, clock);
+			mock(OwnershipService.class), new TariffProperties(200), audit, cache, clock);
 
 	@BeforeEach
 	void buildingWithAPlan() {
+		when(cache.find(any(), any())).thenReturn(Optional.empty());
 		when(clock.instant()).thenReturn(BEFORE_MIDNIGHT, AFTER_MIDNIGHT);
 		when(plan.getId()).thenReturn(planId);
 		when(plan.getBuildingId()).thenReturn(buildingId);
@@ -81,6 +85,18 @@ class TariffServiceImplTest {
 		assertThat(pricing.version().active()).isTrue();
 		verify(taxRates, never()).findFirstByEffectiveFromLessThanEqualOrderByEffectiveFromDesc(AFTER_MIDNIGHT);
 		verify(clock).instant();
+	}
+
+	@Test
+	void aCachedPriceNeedsNoTariffQueryButStillTheVatRate() {
+		TariffVersionView cached = new TariffVersionView(UUID.randomUUID(), buildingId, "Standard", 22_500, 200,
+				BEFORE_MIDNIGHT, true, BEFORE_MIDNIGHT, null);
+		when(cache.find(buildingId, BEFORE_MIDNIGHT)).thenReturn(Optional.of(cached));
+		vatInForceAt(BEFORE_MIDNIGHT, 750);
+
+		assertThat(service.findActivePricing(buildingId)).contains(new ActivePricing(cached, 750));
+		verifyNoInteractions(plans, versions);
+		verify(cache, never()).store(any(), any());
 	}
 
 	@Test
