@@ -64,6 +64,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.data.domain.Page;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
@@ -362,6 +363,30 @@ class PurchaseServiceImplTest {
 				24_682L, tariffVersion));
 		verify(meters, never()).lockForPurchase(any());
 		verifyNoInteractions(ledger, credits, outbox, purchases);
+	}
+
+	@Test
+	void onlyATenantsHistoryIsNarrowedToTheirOwnPurchases() {
+		List<UUID> onUnit = List.of(meter, UUID.randomUUID());
+		when(meters.meterHistory(meter)).thenReturn(onUnit);
+		when(purchases.findByTenantIdAndMeterIdIn(eq(tenant), eq(onUnit), any())).thenReturn(Page.empty());
+		when(purchases.findByMeterIdIn(eq(onUnit), any())).thenReturn(Page.empty());
+
+		service.history(new CurrentUser(tenant, Role.TENANT), meter, 0, 20);
+		verify(purchases, never()).findByMeterIdIn(any(), any());
+
+		service.history(new CurrentUser(landlord, Role.LANDLORD), meter, 0, 20);
+		verify(purchases).findByMeterIdIn(eq(onUnit), any());
+		verify(meters).get(new CurrentUser(landlord, Role.LANDLORD), meter);
+	}
+
+	@Test
+	void historyOfAMeterTheCallerMayNotReadIsNeverLookedUp() {
+		CurrentUser stranger = new CurrentUser(UUID.randomUUID(), Role.LANDLORD);
+		when(meters.get(stranger, meter)).thenThrow(new ResourceNotFoundException("Not found."));
+
+		assertThatThrownBy(() -> service.history(stranger, meter, 0, 20)).isInstanceOf(ResourceNotFoundException.class);
+		verifyNoInteractions(purchases);
 	}
 
 	@Test

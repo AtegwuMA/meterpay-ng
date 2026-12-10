@@ -6,6 +6,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -44,6 +46,10 @@ public interface EnergyPurchaseRepository extends Repository<EnergyPurchase, UUI
 	/** Newest first, for refunds at tenancy end (DESIGN 17.10). The id breaks a tie in time. */
 	List<EnergyPurchase> findByTenantIdAndMeterIdInOrderByCreatedAtDescIdDesc(UUID tenantId,
 			Collection<UUID> meterIds);
+
+	Page<EnergyPurchase> findByMeterIdIn(Collection<UUID> meterIds, Pageable pageable);
+
+	Page<EnergyPurchase> findByTenantIdAndMeterIdIn(UUID tenantId, Collection<UUID> meterIds, Pageable pageable);
 
 	/** One row per meter with a purchase from {@code from} (included) to {@code to} (not included). */
 	@Query("""

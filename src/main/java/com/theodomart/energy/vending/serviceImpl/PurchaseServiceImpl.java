@@ -50,6 +50,9 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -61,6 +64,9 @@ public class PurchaseServiceImpl implements PurchaseService {
 	static final String VENDS_COUNTER = "meterpay.vends.total";
 
 	static final String REFERENCE_TYPE = "ENERGY_PURCHASE";
+
+	/** The id last, so purchases made in the same microsecond keep their order across pages. */
+	private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
 	private static final long WH_PER_KWH = 1_000;
 
@@ -203,6 +209,19 @@ public class PurchaseServiceImpl implements PurchaseService {
 			return new QuoteView(meterId, amount.kobo(), pricing.vatBasisPoints(), price.vat().kobo(),
 					price.fee().kobo(), price.net().kobo(), price.energy().wh(), pricing.version().rateKoboPerKwh(),
 					allInKoboPerKwh(amount, price.energy()), pricing.version().id());
+		});
+	}
+
+	@Override
+	public Page<PurchaseView> history(CurrentUser user, UUID meterId, int page, int size) {
+		return readOnly.execute(status -> {
+			meters.get(user, meterId);
+			List<UUID> onUnit = meters.meterHistory(meterId);
+			PageRequest newestFirst = PageRequest.of(page, size, NEWEST_FIRST);
+			Page<EnergyPurchase> found = user.role() == Role.TENANT
+					? purchases.findByTenantIdAndMeterIdIn(user.id(), onUnit, newestFirst)
+					: purchases.findByMeterIdIn(onUnit, newestFirst);
+			return found.map(PurchaseServiceImpl::toView);
 		});
 	}
 

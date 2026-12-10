@@ -4,6 +4,7 @@ import com.theodomart.energy.common.domain.Money;
 import com.theodomart.energy.common.error.ErrorCode;
 import com.theodomart.energy.common.openapi.ApiErrors;
 import com.theodomart.energy.common.openapi.ApiTags;
+import com.theodomart.energy.common.web.PageResponse;
 import com.theodomart.energy.security.service.CurrentUser;
 import com.theodomart.energy.security.service.RateLimit;
 import com.theodomart.energy.security.service.RateLimiter;
@@ -82,6 +83,17 @@ public class PurchaseController {
 		PurchaseResult result = purchases.purchase(user.id(), meterId, idempotencyKey,
 				Money.ofKobo(request.amountKobo()));
 		return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.purchase());
+	}
+
+	@GetMapping("/purchases")
+	@Operation(summary = "List a meter's purchases",
+			description = "Newest first, including those on meters it replaced. Its landlord sees every purchase, the "
+					+ "current tenant only their own.")
+	@PreAuthorize("hasAnyRole('LANDLORD', 'TENANT')")
+	public PageResponse<PurchaseView> history(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID meterId,
+			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+		return PageResponse.from(purchases.history(user, meterId, page, size), p -> p);
 	}
 
 	/** Changes nothing. The same limits and access as a purchase; a landlord gets a 403. */

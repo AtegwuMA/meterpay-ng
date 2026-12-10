@@ -429,10 +429,11 @@ All endpoints under `/api/v1`. JSON. Pagination via `page` (default 0) and `size
 |---|---|---|
 | POST | /meters/{id}/purchases | TENANT (occupant) |
 | GET | /meters/{id}/purchase-quote?amountKobo= | TENANT (occupant) (M5-03a) |
-| GET | /meters/{id}/purchases | owner, occupant |
+| GET | /meters/{id}/purchases | LANDLORD (owner), TENANT (occupant, own purchases) (M8-05a) |
 
 - `POST /meters/{id}/purchases` body `amountKobo` (₦100 to ₦1,000,000, see 17), header `Idempotency-Key` (required, at most 255 characters). 201 with the receipt: `id`, `meterId`, `status`, `amountKobo`, `vatBasisPoints`, `vatKobo`, `feeKobo`, `netKobo`, `energyWh`, `tariffVersionId`, `createdAt`. 200 with the same body for a repeat of the same key, meter and amount; 422 `IDEMPOTENCY_KEY_REUSED` for the same key with another meter or amount. An amount that would buy 0 Wh at the building's price is 400. See 8.2.
 - `GET /meters/{id}/purchase-quote?amountKobo=` (M5-03a) changes nothing and takes no lock. The same amount limits, access and meter rules as a purchase (404, 403 for a landlord, 422 `METER_NOT_OPERATIONAL`), and the same calculator. Returns `meterId`, `amountKobo`, `vatBasisPoints`, `vatKobo`, `feeKobo`, `netKobo`, `energyWh`, `rateKoboPerKwh` (the landlord's rate), `allInKoboPerKwh` (what the tenant pays per kWh with VAT and fee, `amountKobo × 1000 / energyWh` rounded half up; display only, never charged; null when the amount buys no energy, which a quote reports rather than refuses) and `tariffVersionId`. The price can change between a quote and a purchase; the purchase's receipt is what counts.
+- `GET /meters/{id}/purchases?page=&size=` (M8-05a) lists receipts in the shape above, newest first (`createdAt`, then `id`), default size 20. It covers the meter and every other meter its unit has had, because a replaced meter's credit moved to the next (17.1); `meterId` says which. The landlord sees every purchase. The current tenant sees only their own, never an earlier occupant's, and a tenant who has left gets a 404 like any other stranger. Their past payments stay in `/wallet/transactions`.
 
 **Alerts, reports, admin**
 | Method | Path | Role |
@@ -587,7 +588,6 @@ Not decided yet. Each one needs a decision before the point named in the last co
 | How long are meter readings kept? Partitions are created ahead (M6-01) but never dropped, and at one reading a minute a meter writes about 525,000 rows a year. | Storage on a small VM. Dropping a whole old partition is cheap, but readings back the readings endpoint, tamper evidence and disputes. | Before launch |
 | Which task implements CORS? 11 requires it, but the plan has no task for it. | Browser frontends cannot call the API without it. | Landlord web app |
 | Should LOW_CREDIT and CUTOFF alerts resolve themselves when a purchase restores the meter? Today every cycle of a tenant running low leaves open alerts until the landlord resolves them (17.12). | A busy building's alert list fills with alerts that need nothing done. | Landlord dashboard |
-| Build `GET /meters/{id}/purchases`? 9 lists it for the owner and the occupant, but no task covered it, so it does not exist (found in M8-05). | Tenants and landlords cannot list past purchases. A tenant sees the money in `/wallet/transactions`, without the energy bought. | Before launch |
 
 ## 17. Recorded decisions
 
