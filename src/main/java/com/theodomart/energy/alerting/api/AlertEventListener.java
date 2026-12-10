@@ -6,6 +6,7 @@ import com.theodomart.energy.meter.event.LowCredit;
 import com.theodomart.energy.meter.event.MeterCutoff;
 import com.theodomart.energy.meter.event.MeterTamperDetected;
 import com.theodomart.energy.outbox.service.EventTopics;
+import com.theodomart.energy.telemetry.event.MeterReplaced;
 import com.theodomart.energy.telemetry.event.MeterSettled;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -60,6 +61,9 @@ public class AlertEventListener {
 				"TIMEOUT".equals(envelope.path("payload").path("settledFrom").asString("")) ? "SETTLED_WITHOUT_FINAL_READING"
 						: null;
 			case MeterTamperDetected.TYPE -> "TAMPER_" + envelope.path("payload").path("rule").asString("");
+			// A meter that reported until it was replaced lost nothing worth a look (DESIGN 17.1).
+			case MeterReplaced.TYPE ->
+				envelope.path("payload").path("unbilledGap").asBoolean(false) ? "METER_REPLACED_UNBILLED_GAP" : null;
 			default -> null;
 		};
 	}

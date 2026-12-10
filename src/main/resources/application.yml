@@ -116,6 +116,10 @@ meterpay:
       # DESIGN 17.10: with no final reading 6 hours after a tenancy ended, settle on the last known reading.
       timeout: PT6H
       check-interval: PT5M
+    replacement:
+      # DESIGN 17.1: a replaced meter silent for longer than this had died, so its unbilled use raises an alert. An
+      # hour leaves time to swap the device, during which the old one is already off.
+      gap-threshold: PT1H
     supply:
       # M6-05: the relay command after a cutoff, retried like the credit push, about 4 minutes in all.
       initial-interval: 1s

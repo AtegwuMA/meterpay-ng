@@ -9,7 +9,10 @@ import java.util.UUID;
 
 public interface MeterService {
 
-	/** @throws com.theodomart.energy.common.error.DuplicateResourceException if the serial number is already registered */
+	/**
+	 * @throws com.theodomart.energy.common.error.DuplicateResourceException if a meter in use already has the serial
+	 * number or the device
+	 */
 	MeterView register(UUID landlordId, RegisterMeterCommand command);
 
 	/**
@@ -45,6 +48,19 @@ public interface MeterService {
 	 * @throws com.theodomart.energy.common.error.IllegalStateTransitionException if it is not TAMPER_SUSPECTED
 	 */
 	MeterView clearTamper(UUID landlordId, UUID meterId);
+
+	/**
+	 * Decommissions the landlord's meter and puts a new one on its unit (DESIGN 17.1, M7-07). For the replacement in
+	 * telemetry only, which moves the credit in the same transaction and records the audit entry. The old meter's row
+	 * stays locked until then. Someone else's meter is a 404.
+	 *
+	 * @param command the new device. A null threshold keeps the old meter's
+	 * @throws com.theodomart.energy.common.error.IllegalStateTransitionException if the meter is on no unit, suspended
+	 * or already decommissioned
+	 * @throws com.theodomart.energy.common.error.DuplicateResourceException as for {@link #register}
+	 * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is active
+	 */
+	MeterReplacement replace(UUID landlordId, UUID meterId, RegisterMeterCommand command);
 
 	// The next two are for the meter credit ledger (vending, M5-02) only, which keeps the record of every change.
 	// Both join the caller's transaction and refuse to run without one, so the balance read and the change it
@@ -115,8 +131,16 @@ public interface MeterService {
 	 */
 	void checkCreditThresholds(UUID meterId, Energy deducted);
 
-	/** The meter on the unit, if it has one (unit_id is unique on meters). No access check: for settlement only. */
+	/** The meter in use on the unit, if it has one. No access check: for settlement only. */
 	Optional<MeterView> findOnUnit(UUID unitId);
+
+	/**
+	 * The meter and every other meter that is or was on its unit. A meter never moves, so any other one was replaced,
+	 * and its credit was carried forward to the next (M7-07). No access check: for refunds only.
+	 *
+	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
+	 */
+	List<UUID> meterHistory(UUID meterId);
 
 	/**
 	 * Locks the meter row until the caller's transaction ends and returns it as it is now, so a settlement and a

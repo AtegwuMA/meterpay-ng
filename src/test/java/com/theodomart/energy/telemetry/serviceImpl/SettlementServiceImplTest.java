@@ -131,6 +131,23 @@ class SettlementServiceImplTest {
 	}
 
 	@Test
+	void aMeterReplacedWhileItsTenancyEndedIsSettledOnTheNewOne() {
+		UUID replacement = UUID.randomUUID();
+		when(meters.findOnUnit(unit)).thenReturn(Optional.of(meterView("ACTIVE", 3_000)),
+				Optional.of(meterView(replacement, "PROVISIONED", 3_000)));
+		when(meters.lockForSettlement(meter)).thenReturn(meterView("DECOMMISSIONED", 0));
+		when(meters.lockForSettlement(replacement)).thenReturn(meterView(replacement, "PROVISIONED", 3_000));
+		when(meters.device(replacement))
+			.thenReturn(new MeterDeviceView(replacement, "SIMULATED", null, "PROVISIONED", true));
+		when(settlements.insertIfAbsent(tenancy, replacement, tenant, landlord, ENDED, NOW)).thenReturn(true);
+
+		service.begin(tenancy, unit, tenant, landlord, ENDED);
+
+		verify(settlements, never()).insertIfAbsent(any(), eq(meter), any(), any(), any(), any());
+		verify(gateway).setRelay(new MeterDevice(replacement, "SIMULATED", null), RelayState.OPEN);
+	}
+
+	@Test
 	void aDecommissionedMeterGetsNoRelayCommand() {
 		when(settlements.insertIfAbsent(tenancy, meter, tenant, landlord, ENDED, NOW)).thenReturn(true);
 		when(meters.device(meter)).thenReturn(new MeterDeviceView(meter, "SIMULATED", null, "DECOMMISSIONED", false));
@@ -213,7 +230,11 @@ class SettlementServiceImplTest {
 	}
 
 	private MeterView meterView(String status, long creditWh) {
-		return new MeterView(meter, "SIM-1", "SIMULATED", unit, status, 52_000, ENDED, creditWh, 0, ENDED);
+		return meterView(meter, status, creditWh);
+	}
+
+	private MeterView meterView(UUID id, String status, long creditWh) {
+		return new MeterView(id, "SIM-1", "SIMULATED", unit, status, 52_000, ENDED, creditWh, 0, ENDED);
 	}
 
 }

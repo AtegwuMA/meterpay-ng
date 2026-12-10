@@ -23,7 +23,7 @@ import tools.jackson.core.JacksonException;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties({ ReadingPartitionProperties.class, ReadingIngestionProperties.class,
-		SupplyProperties.class, SettlementProperties.class })
+		SupplyProperties.class, SettlementProperties.class, ReplacementProperties.class })
 public class TelemetryConfig {
 
 	private static final Logger log = LoggerFactory.getLogger(TelemetryConfig.class);

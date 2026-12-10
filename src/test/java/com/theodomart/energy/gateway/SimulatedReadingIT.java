@@ -143,10 +143,12 @@ class SimulatedReadingIT extends IntegrationTest {
 		UUID meter = UUID.randomUUID();
 		jdbc.update("""
 				INSERT INTO meters (id, landlord_id, unit_id, serial_number, gateway_type, external_device_id, status,
-					last_register_wh, credit_balance_wh, low_credit_threshold_wh, created_at, updated_at, version)
-				VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, now(), now(), 0)
+					last_register_wh, credit_balance_wh, low_credit_threshold_wh, assigned_at, decommissioned_at, created_at,
+					updated_at, version)
+				VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, CASE WHEN ? THEN now() END,
+					CASE WHEN ? THEN now() END, now(), now(), 0)
 				""", meter, landlord, unit, "SIM-" + meter.toString().substring(0, 8).toUpperCase(), gatewayType,
-				deviceId, status);
+				deviceId, status, onAUnit, "DECOMMISSIONED".equals(status));
 		return meter;
 	}
 

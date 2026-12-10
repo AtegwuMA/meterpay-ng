@@ -7,6 +7,7 @@ import com.theodomart.energy.ledger.service.EntryType;
 import com.theodomart.energy.ledger.service.JournalEntryCommand;
 import com.theodomart.energy.ledger.service.LedgerService;
 import com.theodomart.energy.ledger.service.PostingLine;
+import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.vending.domain.EnergyPurchase;
 import com.theodomart.energy.vending.repository.EnergyPurchaseRepository;
 import com.theodomart.energy.vending.service.CreditChangeCommand;
@@ -36,11 +37,14 @@ public class CreditSettlementServiceImpl implements CreditSettlementService {
 
 	private final MeterCreditService credits;
 
+	private final MeterService meters;
+
 	public CreditSettlementServiceImpl(EnergyPurchaseRepository purchases, LedgerService ledger,
-			MeterCreditService credits) {
+			MeterCreditService credits, MeterService meters) {
 		this.purchases = purchases;
 		this.ledger = ledger;
 		this.credits = credits;
+		this.meters = meters;
 	}
 
 	@Override
@@ -59,9 +63,9 @@ public class CreditSettlementServiceImpl implements CreditSettlementService {
 			return new CreditSettlementView(0, 0);
 		}
 
-		Share share = allocate(
-				purchases.findByTenantIdAndMeterIdOrderByCreatedAtDescIdDesc(command.tenantId(), command.meterId()),
-				creditWh);
+		// Credit carried over from a replaced meter was bought on that meter (M7-07).
+		Share share = allocate(purchases.findByTenantIdAndMeterIdInOrderByCreatedAtDescIdDesc(command.tenantId(),
+				meters.meterHistory(command.meterId())), creditWh);
 		if (share.totalKobo() > 0) {
 			ledger.post(journalEntry(command, share));
 		}

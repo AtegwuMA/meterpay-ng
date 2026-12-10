@@ -287,7 +287,7 @@ class TelemetryIT extends IntegrationTest {
 				INSERT INTO units (id, building_id, label, created_at, updated_at, version)
 				VALUES (?, ?, 'Flat 1', now(), now(), 0)
 				""", unit, building);
-		jdbc.update("UPDATE meters SET unit_id = ?, low_credit_threshold_wh = 5000 WHERE id = ?", unit, id);
+		jdbc.update("UPDATE meters SET unit_id = ?, assigned_at = now(), low_credit_threshold_wh = 5000 WHERE id = ?", unit, id);
 		transactions.executeWithoutResult(status -> credits.apply(new CreditChangeCommand(id,
 				CreditEntryType.ADJUSTMENT, Energy.ofWh(creditWh), UUID.randomUUID())));
 		return id;

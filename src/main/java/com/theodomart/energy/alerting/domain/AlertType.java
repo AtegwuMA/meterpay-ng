@@ -22,7 +22,10 @@ public enum AlertType {
 	TAMPER_CONSUMPTION_WHILE_CUTOFF(AlertSeverity.CRITICAL),
 
 	/** No reading for 6 hours from a meter in service (M7-02). Often an outage, so only a warning. */
-	READING_GAP(AlertSeverity.WARNING);
+	READING_GAP(AlertSeverity.WARNING),
+
+	/** A replaced meter had died, so use since its last reading was never billed ({@code MeterReplaced}, M7-07). */
+	METER_REPLACED_UNBILLED_GAP(AlertSeverity.WARNING);
 
 	private final AlertSeverity severity;
 

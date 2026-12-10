@@ -311,8 +311,11 @@ class MeterRegistryIT extends IntegrationTest {
 	}
 
 	private void setStatus(String meter, String status, String before) {
-		jdbc.update("UPDATE meters SET status = ?, status_before_suspension = ? WHERE id = ?::uuid", status, before,
-				meter);
+		jdbc.update("""
+				UPDATE meters SET status = ?, status_before_suspension = ?,
+					decommissioned_at = CASE WHEN ? = 'DECOMMISSIONED' THEN now() END
+				WHERE id = ?::uuid
+				""", status, before, status, meter);
 	}
 
 	private ResultActions action(String token, String meter, String name) throws Exception {

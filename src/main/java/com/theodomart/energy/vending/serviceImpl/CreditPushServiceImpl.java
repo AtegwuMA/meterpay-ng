@@ -54,8 +54,8 @@ public class CreditPushServiceImpl implements CreditPushService {
 		}
 		MeterDeviceView meter = meters.device(purchase.getMeterId());
 		if ("DECOMMISSIONED".equals(meter.status())) {
-			// The device is gone, so no retry can succeed. The credit stays on the cloud balance, and moving it to a
-			// replacement meter is M7-07's job.
+			// The device is gone, so no retry can succeed. Its credit was on the cloud balance, so it went to
+			// the replacement with the rest (M7-07).
 			log.warn("Credit push skipped, meter decommissioned: purchaseId={} meterId={}", purchaseId, meter.meterId());
 			return;
 		}

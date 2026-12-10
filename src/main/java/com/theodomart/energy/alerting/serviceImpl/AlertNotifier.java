@@ -84,6 +84,7 @@ public class AlertNotifier {
 			case SETTLED_WITHOUT_FINAL_READING -> "A tenancy was settled without a final reading";
 			case TAMPER_REGISTER_DECREASE, TAMPER_CONSUMPTION_WHILE_CUTOFF -> "Possible tampering on a meter";
 			case READING_GAP -> "A meter has stopped reporting";
+			case METER_REPLACED_UNBILLED_GAP -> "A replaced meter left some use unbilled";
 		};
 	}
 
@@ -102,6 +103,8 @@ public class AlertNotifier {
 					+ " recorded use while its supply was cut off. It is held as suspected of tampering until you clear it.";
 			case READING_GAP -> meter + " has sent no reading since " + details.path("lastReadingAt").asString("")
 					+ ". It may have lost power or its connection.";
+			case METER_REPLACED_UNBILLED_GAP -> meter + " was replaced, but had sent no reading since "
+					+ details.path("unbilledSince").asString("") + ". Any use after that was not billed.";
 		};
 	}
 

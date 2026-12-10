@@ -219,6 +219,38 @@ class MeterTest {
 	}
 
 	@Test
+	void aReplacedMeterKeepsItsUnitAndRemembersWhenItCameAndWent() {
+		UUID unit = UUID.randomUUID();
+		meter.assignToUnit(unit, NOW);
+		meter.assignToUnit(unit, NOW.plusSeconds(30));
+
+		meter.decommissionForReplacement(NOW.plusSeconds(60));
+
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.DECOMMISSIONED);
+		assertThat(meter.getUnitId()).isEqualTo(unit);
+		assertThat(meter.getAssignedAt()).as("a repeated assignment is not a new one").isEqualTo(NOW);
+		assertThat(meter.getDecommissionedAt()).isEqualTo(NOW.plusSeconds(60));
+		assertThatThrownBy(() -> meter.decommissionForReplacement(NOW))
+			.isInstanceOf(IllegalStateTransitionException.class);
+	}
+
+	@Test
+	void aMeterOnNoUnitOrSuspendedCannotBeReplaced() {
+		assertThatThrownBy(() -> meter.decommissionForReplacement(NOW))
+			.isInstanceOf(IllegalStateTransitionException.class)
+			.hasMessageContaining("not on a unit");
+
+		meter.assignToUnit(UUID.randomUUID(), NOW);
+		meter.suspend(NOW);
+
+		assertThatThrownBy(() -> meter.decommissionForReplacement(NOW))
+			.isInstanceOf(IllegalStateTransitionException.class)
+			.hasMessageContaining("Resume");
+		assertThat(meter.getStatus()).isEqualTo(MeterStatus.SUSPENDED);
+		assertThat(meter.getDecommissionedAt()).isNull();
+	}
+
+	@Test
 	void assigningDoesNotActivateTheMeter() {
 		meter.assignToUnit(UUID.randomUUID(), NOW);
 

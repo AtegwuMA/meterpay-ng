@@ -64,6 +64,14 @@ public class Meter {
 	@Column(name = "low_credit_threshold_wh", nullable = false)
 	private long lowCreditThresholdWh;
 
+	/** When it went on its unit (M7-07). */
+	@Column(name = "assigned_at")
+	private Instant assignedAt;
+
+	/** When it was replaced (M7-07). Set exactly when the status is DECOMMISSIONED. */
+	@Column(name = "decommissioned_at")
+	private Instant decommissionedAt;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -114,7 +122,7 @@ public class Meter {
 	 * Installs the meter on a unit. Repeating it for the same unit changes nothing, so a client retry is safe.
 	 *
 	 * @throws IllegalStateException if it is already installed elsewhere: its credit and readings belong to that
-	 * unit's tenant, so moving a meter needs its own decommissioning flow
+	 * unit's tenant, so a meter never moves (DESIGN 17.1)
 	 */
 	public void assignToUnit(UUID unitId, Instant now) {
 		Objects.requireNonNull(unitId, "unitId");
@@ -125,7 +133,8 @@ public class Meter {
 			throw new IllegalStateException("Meter is already assigned to another unit");
 		}
 		this.unitId = unitId;
-		this.updatedAt = Objects.requireNonNull(now, "now");
+		this.assignedAt = Objects.requireNonNull(now, "now");
+		this.updatedAt = now;
 	}
 
 	/**
@@ -311,6 +320,9 @@ public class Meter {
 		this.statusBeforeSuspension = target == MeterStatus.SUSPENDED ? status : null;
 		this.status = target;
 		this.updatedAt = Objects.requireNonNull(now, "now");
+		if (target == MeterStatus.DECOMMISSIONED) {
+			this.decommissionedAt = now;
+		}
 	}
 
 	/**
@@ -320,6 +332,25 @@ public class Meter {
 	private boolean leavesSuspensionCorrectly(MeterStatus target) {
 		return status != MeterStatus.SUSPENDED || target == MeterStatus.DECOMMISSIONED
 				|| target == statusBeforeSuspension;
+	}
+
+	/**
+	 * Takes an installed meter out of service for good, so another can take its place (DESIGN 17.1, M7-07). It keeps
+	 * its unit, as the record of where it was.
+	 * <p>
+	 * A suspended meter must be resumed first: the new meter starts PROVISIONED, so replacing would quietly lift the
+	 * suspension.
+	 *
+	 * @throws IllegalStateTransitionException if it is on no unit, suspended or already decommissioned
+	 */
+	public void decommissionForReplacement(Instant now) {
+		if (unitId == null) {
+			throw new IllegalStateTransitionException("This meter is not on a unit, so there is nothing to replace.");
+		}
+		if (status == MeterStatus.SUSPENDED) {
+			throw new IllegalStateTransitionException("Resume this meter before replacing it.");
+		}
+		transitionTo(MeterStatus.DECOMMISSIONED, now);
 	}
 
 	/** @throws IllegalStateTransitionException if already suspended or decommissioned */
@@ -394,6 +425,14 @@ public class Meter {
 
 	public long getLowCreditThresholdWh() {
 		return lowCreditThresholdWh;
+	}
+
+	public Instant getAssignedAt() {
+		return assignedAt;
+	}
+
+	public Instant getDecommissionedAt() {
+		return decommissionedAt;
 	}
 
 	public Instant getCreatedAt() {

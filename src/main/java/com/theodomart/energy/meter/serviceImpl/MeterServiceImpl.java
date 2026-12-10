@@ -18,6 +18,7 @@ import com.theodomart.energy.meter.event.MeterTamperDetected;
 import com.theodomart.energy.meter.repository.MeterRepository;
 import com.theodomart.energy.meter.service.InstalledMeterView;
 import com.theodomart.energy.meter.service.MeterDeviceView;
+import com.theodomart.energy.meter.service.MeterReplacement;
 import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.meter.service.MeterView;
 import com.theodomart.energy.meter.service.RegisterMeterCommand;
@@ -77,30 +78,58 @@ public class MeterServiceImpl implements MeterService {
 	@Override
 	@Transactional
 	public MeterView register(UUID landlordId, RegisterMeterCommand command) {
-		long threshold = command.lowCreditThresholdWh() == null ? DEFAULT_LOW_CREDIT_THRESHOLD_WH
-				: command.lowCreditThresholdWh();
-		Meter meter;
+		Meter meter = newMeter(landlordId, command, DEFAULT_LOW_CREDIT_THRESHOLD_WH, clock.instant());
+		save(meter);
+		audit.record(new AuditRecord(landlordId, "METER_REGISTERED", "METER", meter.getId(),
+				Map.of("serialNumber", meter.getSerialNumber(), "gatewayType", meter.getGatewayType().name(),
+						"lowCreditThresholdWh", meter.getLowCreditThresholdWh())));
+		log.info("Meter registered: meterId={} landlordId={}", meter.getId(), landlordId);
+		return toView(meter);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public MeterReplacement replace(UUID landlordId, UUID meterId, RegisterMeterCommand command) {
+		// Locked, so a purchase or reading of the old meter either commits first and is carried over, or sees it gone.
+		Meter old = meters.findByIdForUpdate(meterId)
+			.filter(found -> found.getLandlordId().equals(landlordId))
+			.orElseThrow(() -> notFound(meterId));
+		Instant now = clock.instant();
+		Instant unbilledSince = old.getLastReadingAt() != null ? old.getLastReadingAt() : old.getAssignedAt();
+		old.decommissionForReplacement(now);
+		// Flushed before the insert: the unit and the serial are unique among meters in use.
+		meters.saveAndFlush(old);
+		Meter replacement = newMeter(landlordId, command, old.getLowCreditThresholdWh(), now);
+		replacement.assignToUnit(old.getUnitId(), now);
+		save(replacement);
+		return new MeterReplacement(toView(old), unbilledSince, toView(replacement));
+	}
+
+	private static Meter newMeter(UUID landlordId, RegisterMeterCommand command, long defaultThresholdWh, Instant now) {
+		long threshold = command.lowCreditThresholdWh() == null ? defaultThresholdWh : command.lowCreditThresholdWh();
 		try {
-			meter = Meter.register(landlordId, command.serialNumber(), GatewayType.valueOf(command.gatewayType()),
-					command.externalDeviceId(), threshold, clock.instant());
+			return Meter.register(landlordId, command.serialNumber(), GatewayType.valueOf(command.gatewayType()),
+					command.externalDeviceId(), threshold, now);
 		}
 		catch (IllegalArgumentException ex) {
 			throw new InvalidRequestException(ex.getMessage() + ".");
 		}
+	}
+
+	private void save(Meter meter) {
 		try {
 			meters.saveAndFlush(meter);
 		}
 		catch (DataIntegrityViolationException ex) {
-			if ("uk_meters_serial_number".equals(ConstraintViolations.constraintName(ex))) {
+			String constraint = ConstraintViolations.constraintName(ex);
+			if ("uk_meters_serial_number".equals(constraint)) {
 				throw new DuplicateResourceException("A meter with this serial number is already registered.");
+			}
+			if ("uk_meters_device".equals(constraint)) {
+				throw new DuplicateResourceException("A meter with this device id is already registered.");
 			}
 			throw ex;
 		}
-		audit.record(new AuditRecord(landlordId, "METER_REGISTERED", "METER", meter.getId(),
-				Map.of("serialNumber", meter.getSerialNumber(), "gatewayType", meter.getGatewayType().name(),
-						"lowCreditThresholdWh", threshold)));
-		log.info("Meter registered: meterId={} landlordId={}", meter.getId(), landlordId);
-		return toView(meter);
 	}
 
 	@Override
@@ -168,8 +197,9 @@ public class MeterServiceImpl implements MeterService {
 		if (active.isEmpty()) {
 			return List.of();
 		}
-		// One query for all the units, not one per tenancy. toMap cannot collide: unit_id is UNIQUE on meters.
-		Map<UUID, Meter> meterByUnit = meters.findByUnitIdIn(active.stream().map(ActiveTenancy::unitId).toList())
+		// One query for all the units, not one per tenancy. toMap cannot collide: a unit has one meter in use.
+		Map<UUID, Meter> meterByUnit = meters
+			.findByUnitIdInAndStatusNot(active.stream().map(ActiveTenancy::unitId).toList(), MeterStatus.DECOMMISSIONED)
 			.stream()
 			.collect(Collectors.toMap(Meter::getUnitId, Function.identity()));
 		return active.stream().map(tenancy -> toTenantView(tenancy, meterByUnit.get(tenancy.unitId()))).toList();
@@ -211,7 +241,15 @@ public class MeterServiceImpl implements MeterService {
 	@Override
 	@Transactional(readOnly = true)
 	public Optional<MeterView> findOnUnit(UUID unitId) {
-		return meters.findByUnitId(unitId).map(MeterServiceImpl::toView);
+		return meters.findByUnitIdAndStatusNot(unitId, MeterStatus.DECOMMISSIONED).map(MeterServiceImpl::toView);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<UUID> meterHistory(UUID meterId) {
+		Meter meter = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
+		return meter.getUnitId() == null ? List.of(meterId)
+				: meters.findByUnitId(meter.getUnitId()).stream().map(Meter::getId).toList();
 	}
 
 	@Override

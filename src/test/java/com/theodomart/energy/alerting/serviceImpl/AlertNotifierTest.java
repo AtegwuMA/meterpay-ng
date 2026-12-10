@@ -80,7 +80,7 @@ class AlertNotifierTest {
 
 	@ParameterizedTest
 	@EnumSource(names = { "SETTLED_WITHOUT_FINAL_READING", "TAMPER_REGISTER_DECREASE",
-			"TAMPER_CONSUMPTION_WHILE_CUTOFF", "READING_GAP" })
+			"TAMPER_CONSUMPTION_WHILE_CUTOFF", "READING_GAP", "METER_REPLACED_UNBILLED_GAP" })
 	void theOtherAlertsReachOnlyTheLandlord(AlertType type) {
 		notifier.onAlertRaised(raised(type, """
 				{"unitId": "%s", "previousRegisterWh": 52000, "registerWh": 51200,

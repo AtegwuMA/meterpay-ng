@@ -72,6 +72,20 @@ class AlertEventListenerTest {
 	}
 
 	@Test
+	void onlyAReplacementThatLeftUseUnbilledRaisesAnAlert() {
+		String payload = "{\"meterId\": \"%s\", \"unbilledGap\": %s}";
+
+		listener.onEvent(record("MeterReplaced", payload.formatted(meter, false)));
+		verifyNoInteractions(alerts);
+
+		listener.onEvent(record("MeterReplaced", payload.formatted(meter, true)));
+		ArgumentCaptor<RaiseAlertCommand> raised = ArgumentCaptor.forClass(RaiseAlertCommand.class);
+		verify(alerts).raise(raised.capture());
+		assertThat(raised.getValue().type()).isEqualTo("METER_REPLACED_UNBILLED_GAP");
+		assertThat(raised.getValue().meterId()).isEqualTo(meter);
+	}
+
+	@Test
 	void otherEventsAreSkipped() {
 		listener.onEvent(record("WalletToppedUp", "{}"));
 

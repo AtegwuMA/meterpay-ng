@@ -87,9 +87,22 @@ public class SettlementServiceImpl implements SettlementService {
 			return;
 		}
 		UUID meterId = meter.get().id();
-		Boolean created = transactions.execute(status -> settlements.insertIfAbsent(tenancyId, meterId, tenantId,
-				landlordId, endedAt, clock.instant()));
-		if (!Boolean.TRUE.equals(created) && settlements.statusOf(tenancyId).filter("SETTLED"::equals).isPresent()) {
+		// The meter's lock keeps a replacement (M7-07) from carrying the credit away while its settlement is recorded.
+		Optional<Boolean> recorded = transactions.execute(status -> {
+			if ("DECOMMISSIONED".equals(meters.lockForSettlement(meterId).status())) {
+				return Optional.empty();
+			}
+			return Optional.of(settlements.insertIfAbsent(tenancyId, meterId, tenantId, landlordId, endedAt,
+					clock.instant()));
+		});
+		if (recorded.isEmpty()) {
+			log.info("Meter replaced while its tenancy ended, settling the new one: tenancyId={} meterId={}", tenancyId,
+					meterId);
+			begin(tenancyId, unitId, tenantId, landlordId, endedAt);
+			return;
+		}
+		boolean created = recorded.get();
+		if (!created && settlements.statusOf(tenancyId).filter("SETTLED"::equals).isPresent()) {
 			log.info("Tenancy end already settled: tenancyId={} meterId={}", tenancyId, meterId);
 			return;
 		}

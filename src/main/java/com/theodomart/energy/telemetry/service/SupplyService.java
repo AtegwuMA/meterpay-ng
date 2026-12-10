@@ -14,4 +14,14 @@ public interface SupplyService {
 	 */
 	void cutOff(UUID meterId);
 
+	/**
+	 * Loads the credit carried over from a replaced meter on the new device and closes its relay, which a refurbished
+	 * device may have open (DESIGN 17.1, M7-07). Safe to repeat. With no credit carried it does nothing: the new
+	 * meter's first reading puts it in service, and the zero-credit cutoff follows (7.2).
+	 *
+	 * @param replacedId the old meter, the push's reference
+	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
+	 */
+	void startReplacement(UUID replacementId, UUID replacedId, long creditWh);
+
 }

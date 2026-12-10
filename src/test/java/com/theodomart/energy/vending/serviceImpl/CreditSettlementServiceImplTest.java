@@ -15,6 +15,7 @@ import com.theodomart.energy.ledger.service.EntryType;
 import com.theodomart.energy.ledger.service.JournalEntryCommand;
 import com.theodomart.energy.ledger.service.LedgerService;
 import com.theodomart.energy.ledger.service.PostingLine;
+import com.theodomart.energy.meter.service.MeterService;
 import com.theodomart.energy.vending.domain.EnergyPurchase;
 import com.theodomart.energy.vending.repository.EnergyPurchaseRepository;
 import com.theodomart.energy.vending.service.CreditChangeCommand;
@@ -25,6 +26,7 @@ import com.theodomart.energy.vending.service.MeterCreditService;
 import com.theodomart.energy.vending.serviceImpl.CreditSettlementServiceImpl.Share;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -36,7 +38,10 @@ class CreditSettlementServiceImplTest {
 
 	private final MeterCreditService credits = mock();
 
-	private final CreditSettlementServiceImpl service = new CreditSettlementServiceImpl(purchases, ledger, credits);
+	private final MeterService meters = mock();
+
+	private final CreditSettlementServiceImpl service = new CreditSettlementServiceImpl(purchases, ledger, credits,
+			meters);
 
 	private final UUID tenancy = UUID.randomUUID();
 
@@ -51,6 +56,21 @@ class CreditSettlementServiceImplTest {
 
 	/** ₦1,000 for 4,051 Wh: VAT 6,977 kobo, fee 1,500, net 91,523. */
 	private final EnergyPurchase newer = purchase(6_977, 1_500, 91_523, 4_051);
+
+	@BeforeEach
+	void aMeterThatReplacedNone() {
+		when(meters.meterHistory(meter)).thenReturn(List.of(meter));
+	}
+
+	@Test
+	void creditCarriedFromAReplacedMeterIsRefundedFromThePurchasesMadeOnIt() {
+		UUID replaced = UUID.randomUUID();
+		when(meters.meterHistory(meter)).thenReturn(List.of(replaced, meter));
+		when(purchases.findByTenantIdAndMeterIdInOrderByCreatedAtDescIdDesc(tenant, List.of(replaced, meter)))
+			.thenReturn(List.of(newer));
+
+		assertThat(service.settle(command(4_051))).isEqualTo(new CreditSettlementView(100_000, 4_051));
+	}
 
 	@Test
 	void theNewestPurchaseIsRefundedFirstAndInFull() {
@@ -77,7 +97,7 @@ class CreditSettlementServiceImplTest {
 
 	@Test
 	void theRefundPostsOneReversedEntryAndEmptiesTheMeter() {
-		when(purchases.findByTenantIdAndMeterIdOrderByCreatedAtDescIdDesc(tenant, meter))
+		when(purchases.findByTenantIdAndMeterIdInOrderByCreatedAtDescIdDesc(tenant, List.of(meter)))
 			.thenReturn(List.of(newer, older));
 
 		CreditSettlementView result = service.settle(command(4_051));
@@ -99,7 +119,7 @@ class CreditSettlementServiceImplTest {
 	@Test
 	void sharesThatRoundToNothingAreLeftOut() {
 		EnergyPurchase small = purchase(0, 0, 10_000, 40);
-		when(purchases.findByTenantIdAndMeterIdOrderByCreatedAtDescIdDesc(tenant, meter)).thenReturn(List.of(small));
+		when(purchases.findByTenantIdAndMeterIdInOrderByCreatedAtDescIdDesc(tenant, List.of(meter))).thenReturn(List.of(small));
 
 		service.settle(command(4));
 
@@ -112,7 +132,7 @@ class CreditSettlementServiceImplTest {
 
 	@Test
 	void creditOnlyFromAnAdjustmentIsRemovedWithoutARefund() {
-		when(purchases.findByTenantIdAndMeterIdOrderByCreatedAtDescIdDesc(tenant, meter)).thenReturn(List.of());
+		when(purchases.findByTenantIdAndMeterIdInOrderByCreatedAtDescIdDesc(tenant, List.of(meter))).thenReturn(List.of());
 
 		assertThat(service.settle(command(500))).isEqualTo(new CreditSettlementView(0, 0));
 		verify(credits).apply(new CreditChangeCommand(meter, CreditEntryType.ADJUSTMENT, Energy.ofWh(-500), tenancy));

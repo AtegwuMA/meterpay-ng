@@ -1,5 +1,6 @@
 package com.theodomart.energy.telemetry.serviceImpl;
 
+import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.gateway.service.MeterDevice;
 import com.theodomart.energy.gateway.service.MeterGateway;
 import com.theodomart.energy.gateway.service.RelayState;
@@ -50,6 +51,27 @@ public class SupplyServiceImpl implements SupplyService {
 			return;
 		}
 		log.info("Meter supply cut off, relay open: meterId={}", meterId);
+	}
+
+	@Override
+	public void startReplacement(UUID replacementId, UUID replacedId, long creditWh) {
+		MeterDeviceView meter = meters.device(replacementId);
+		if (creditWh <= 0 || DECOMMISSIONED.equals(meter.status())) {
+			log.info("No credit to load on the replacement: meterId={} status={} creditWh={}", replacementId,
+					meter.status(), creditWh);
+			return;
+		}
+		MeterDevice device = new MeterDevice(meter.meterId(), meter.gatewayType(), meter.externalDeviceId());
+		gateway.pushCredit(device, Energy.ofWh(creditWh), replacedId);
+		if (meter.supplyAllowed()) {
+			gateway.setRelay(device, RelayState.CLOSED);
+			// Cut off while this was on its way: the cutoff's own command may have gone first, so repeat it.
+			if (!meters.device(replacementId).supplyAllowed()) {
+				gateway.setRelay(device, RelayState.OPEN);
+			}
+		}
+		log.info("Credit loaded on the replacement: meterId={} replacedMeterId={} creditWh={}", replacementId,
+				replacedId, creditWh);
 	}
 
 }

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.gateway.service.MeterDevice;
 import com.theodomart.energy.gateway.service.MeterGateway;
 import com.theodomart.energy.gateway.service.RelayState;
@@ -106,6 +107,51 @@ class SupplyServiceImplTest {
 		doThrow(new IllegalStateException("device busy")).when(gateway).setRelay(any(), any());
 
 		assertThatThrownBy(() -> service.cutOff(meter)).hasMessage("device busy");
+	}
+
+	@Test
+	void aReplacementGetsItsCreditBeforeItsRelayIsClosed() {
+		meterIs("PROVISIONED");
+		UUID replaced = UUID.randomUUID();
+
+		service.startReplacement(meter, replaced, 7_103);
+
+		InOrder order = inOrder(gateway);
+		order.verify(gateway).pushCredit(device, Energy.ofWh(7_103), replaced);
+		order.verify(gateway).setRelay(device, RelayState.CLOSED);
+		order.verifyNoMoreInteractions();
+	}
+
+	@Test
+	void aReplacementCutOffBeforeItsCreditArrivedStaysOff() {
+		meterIs("CUTOFF");
+
+		service.startReplacement(meter, UUID.randomUUID(), 100);
+
+		verify(gateway).pushCredit(any(), any(), any());
+		verify(gateway, never()).setRelay(any(), any());
+	}
+
+	@Test
+	void aReplacementCutOffWhileItsRelayWasClosingIsOpenedAgain() {
+		meterIs("ACTIVE", "CUTOFF");
+
+		service.startReplacement(meter, UUID.randomUUID(), 100);
+
+		InOrder order = inOrder(gateway);
+		order.verify(gateway).setRelay(device, RelayState.CLOSED);
+		order.verify(gateway).setRelay(device, RelayState.OPEN);
+	}
+
+	@Test
+	void aReplacementWithoutCreditOrAlreadyReplacedGetsNothing() {
+		meterIs("PROVISIONED", "PROVISIONED", "DECOMMISSIONED");
+
+		service.startReplacement(meter, UUID.randomUUID(), 0);
+		service.startReplacement(meter, UUID.randomUUID(), -120);
+		service.startReplacement(meter, UUID.randomUUID(), 500);
+
+		verifyNoInteractions(gateway);
 	}
 
 	private void meterIs(String first, String... then) {

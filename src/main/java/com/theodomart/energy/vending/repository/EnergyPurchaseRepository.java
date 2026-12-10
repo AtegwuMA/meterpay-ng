@@ -2,6 +2,7 @@ package com.theodomart.energy.vending.repository;
 
 import com.theodomart.energy.vending.domain.EnergyPurchase;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,6 +42,7 @@ public interface EnergyPurchaseRepository extends Repository<EnergyPurchase, UUI
 	Optional<EnergyPurchase> findByIdempotencyKey(String idempotencyKey);
 
 	/** Newest first, for refunds at tenancy end (DESIGN 17.10). The id breaks a tie in time. */
-	List<EnergyPurchase> findByTenantIdAndMeterIdOrderByCreatedAtDescIdDesc(UUID tenantId, UUID meterId);
+	List<EnergyPurchase> findByTenantIdAndMeterIdInOrderByCreatedAtDescIdDesc(UUID tenantId,
+			Collection<UUID> meterIds);
 
 }

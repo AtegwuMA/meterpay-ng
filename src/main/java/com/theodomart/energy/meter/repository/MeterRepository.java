@@ -16,9 +16,13 @@ import org.springframework.data.repository.query.Param;
 
 public interface MeterRepository extends JpaRepository<Meter, UUID> {
 
-	List<Meter> findByUnitIdIn(Collection<UUID> unitIds);
+	// A unit keeps its replaced meters (M7-07), so a lookup of the meter on it must leave out DECOMMISSIONED ones.
+	List<Meter> findByUnitIdInAndStatusNot(Collection<UUID> unitIds, MeterStatus status);
 
-	Optional<Meter> findByUnitId(UUID unitId);
+	Optional<Meter> findByUnitIdAndStatusNot(UUID unitId, MeterStatus status);
+
+	/** Every meter that is or was on the unit, replaced ones included. */
+	List<Meter> findByUnitId(UUID unitId);
 
 	List<Meter> findByGatewayTypeAndUnitIdIsNotNullAndStatusNot(GatewayType gatewayType, MeterStatus status);
 
