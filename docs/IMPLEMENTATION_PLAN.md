@@ -188,7 +188,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
 
 ## M8: Hardening (week 11)
 
-- [ ] **M8-01 Rate limiting.** Bucket4j + Redis, limits from DESIGN §11, 429 with `Retry-After`.
+- [x] **M8-01 Rate limiting.** Bucket4j + Redis, limits from DESIGN §11, 429 with `Retry-After`.
   - Commit: `feat(security): add redis-backed rate limiting`
 - [ ] **M8-02 Tariff caching.** Redis cache for active tariff version, evicted on new version.
   - Commit: `perf(tariff): cache active tariff versions in redis`
@@ -211,7 +211,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `chore: seed demo data for local runs`
 - [ ] **M9-03 README.** Fill in `README.md` (badges, problem, architecture diagram, run steps, API overview, decisions, testing).
   - Commit: `docs: write project readme`
-- [ ] **M9-04 Deploy.** Prod profile, Nginx config and systemd/compose files in `deploy/`, deploy to Oracle VM at `meterpay.theodomart.com`, link in README.
+- [ ] **M9-04 Deploy.** Prod profile, Nginx config (sets `X-Forwarded-For`, with `FORWARD_HEADERS_STRATEGY=native`, DESIGN §17.17) and systemd/compose files in `deploy/`, deploy to Oracle VM at `meterpay.theodomart.com`, link in README.
   - Commit: `ops: add deployment configuration for oracle vm`
 - [ ] **M9-05 (Optional) Tuya adapter.** `TuyaMeterGateway` behind `tuya` profile using Tuya OpenAPI, contract-tested with WireMock.
   - Commit: `feat(gateway): add tuya smart meter adapter`

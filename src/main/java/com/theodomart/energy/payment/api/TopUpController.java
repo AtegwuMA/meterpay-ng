@@ -5,6 +5,8 @@ import com.theodomart.energy.payment.service.TopUpService;
 import com.theodomart.energy.payment.service.TopUpService.StartedTopUp;
 import com.theodomart.energy.payment.service.TopUpView;
 import com.theodomart.energy.security.service.CurrentUser;
+import com.theodomart.energy.security.service.RateLimit;
+import com.theodomart.energy.security.service.RateLimiter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -37,14 +39,18 @@ public class TopUpController {
 
 	private final TopUpService topUps;
 
-	public TopUpController(TopUpService topUps) {
+	private final RateLimiter limiter;
+
+	public TopUpController(TopUpService topUps, RateLimiter limiter) {
 		this.topUps = topUps;
+		this.limiter = limiter;
 	}
 
 	/** 201 for a new top-up; 200 with the same body when the key was used before for the same amount. */
 	@PostMapping
 	public ResponseEntity<TopUpView> start(@AuthenticationPrincipal CurrentUser user,
 			@RequestHeader("Idempotency-Key") String idempotencyKey, @Valid @RequestBody TopUpRequest request) {
+		limiter.check(RateLimit.MONEY, user.id().toString());
 		StartedTopUp started = topUps.start(user.id(), idempotencyKey, Money.ofKobo(request.amountKobo()));
 		return ResponseEntity.status(started.created() ? HttpStatus.CREATED : HttpStatus.OK).body(started.topUp());
 	}

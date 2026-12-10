@@ -42,3 +42,11 @@ meterpay:
       secret: test-only-jwt-secret-0123456789-abcdefghijklmnop
     # Strength 4 instead of 12 keeps hashing fast in tests; production strength comes from application.yml.
     bcrypt-strength: 4
+    rate-limits:
+      # Every test shares one IP, so only the tests about limits set real ones. The counting itself still runs.
+      per-minute:
+        global: 1000000
+        login: 1000000
+        register: 1000000
+        refresh: 1000000
+        money: 1000000

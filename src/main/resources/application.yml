@@ -14,6 +14,9 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      # Redis holds nothing the API cannot do without (DESIGN 17.17), so nobody waits long for it.
+      connect-timeout: 2s
+      timeout: 1s
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -25,6 +28,9 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Where the client's IP comes from (DESIGN 11). "native" trusts X-Forwarded-For from a proxy on a private address.
+  # Only behind such a proxy: otherwise a client could choose its own IP. Without it, behind a proxy, everyone shares one.
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
 
 management:
   endpoints:
@@ -40,6 +46,14 @@ meterpay:
       access-token-ttl: 15m
       issuer: meterpay
     bcrypt-strength: 12
+    rate-limits:
+      # DESIGN 11. Login is per IP and email, money (top-ups and purchases together) per user, the rest per IP.
+      per-minute:
+        global: 300
+        login: 5
+        register: 10
+        refresh: 30
+        money: 20
   identity:
     # DESIGN 11: refresh tokens live 30 days and are rotated on every use.
     refresh-token-ttl: 30d

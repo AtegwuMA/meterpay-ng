@@ -1,8 +1,13 @@
 package com.theodomart.energy.identity.api;
 
+import com.theodomart.energy.common.web.ClientIp;
+import com.theodomart.energy.identity.domain.User;
 import com.theodomart.energy.identity.service.IdentityService;
 import com.theodomart.energy.identity.service.RegisterCommand;
 import com.theodomart.energy.security.service.CurrentUser;
+import com.theodomart.energy.security.service.RateLimit;
+import com.theodomart.energy.security.service.RateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import org.springframework.http.HttpStatus;
@@ -23,12 +28,17 @@ public class AuthController {
 
 	private final IdentityService identity;
 
-	public AuthController(IdentityService identity) {
+	private final RateLimiter limiter;
+
+	public AuthController(IdentityService identity, RateLimiter limiter) {
 		this.identity = identity;
+		this.limiter = limiter;
 	}
 
 	@PostMapping("/auth/register")
-	public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
+	public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request,
+			HttpServletRequest http) {
+		limiter.check(RateLimit.REGISTER, ClientIp.of(http));
 		var command = new RegisterCommand(request.email(), request.phone(), request.password(), request.fullName());
 		var user = request.inviteCode() == null ? identity.registerLandlord(command)
 				: identity.registerTenant(command, request.inviteCode());
@@ -36,12 +46,15 @@ public class AuthController {
 	}
 
 	@PostMapping("/auth/login")
-	public TokenResponse login(@Valid @RequestBody LoginRequest request) {
+	public TokenResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+		// The normalised email, as the account is looked up by it: a change of case is not a new allowance.
+		limiter.check(RateLimit.LOGIN, ClientIp.of(http), User.normaliseEmail(request.email()));
 		return TokenResponse.from(identity.login(request.email(), request.password()));
 	}
 
 	@PostMapping("/auth/refresh")
-	public TokenResponse refresh(@Valid @RequestBody RefreshRequest request) {
+	public TokenResponse refresh(@Valid @RequestBody RefreshRequest request, HttpServletRequest http) {
+		limiter.check(RateLimit.REFRESH, ClientIp.of(http));
 		return TokenResponse.from(identity.refresh(request.refreshToken()));
 	}
 

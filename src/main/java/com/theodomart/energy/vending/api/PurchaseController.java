@@ -2,6 +2,8 @@ package com.theodomart.energy.vending.api;
 
 import com.theodomart.energy.common.domain.Money;
 import com.theodomart.energy.security.service.CurrentUser;
+import com.theodomart.energy.security.service.RateLimit;
+import com.theodomart.energy.security.service.RateLimiter;
 import com.theodomart.energy.vending.service.PurchaseService;
 import com.theodomart.energy.vending.service.PurchaseService.PurchaseResult;
 import com.theodomart.energy.vending.service.PurchaseView;
@@ -41,8 +43,11 @@ public class PurchaseController {
 
 	private final PurchaseService purchases;
 
-	public PurchaseController(PurchaseService purchases) {
+	private final RateLimiter limiter;
+
+	public PurchaseController(PurchaseService purchases, RateLimiter limiter) {
 		this.purchases = purchases;
+		this.limiter = limiter;
 	}
 
 	/**
@@ -54,6 +59,7 @@ public class PurchaseController {
 	public ResponseEntity<PurchaseView> purchase(@AuthenticationPrincipal CurrentUser user,
 			@PathVariable UUID meterId, @RequestHeader("Idempotency-Key") String idempotencyKey,
 			@Valid @RequestBody PurchaseRequest request) {
+		limiter.check(RateLimit.MONEY, user.id().toString());
 		PurchaseResult result = purchases.purchase(user.id(), meterId, idempotencyKey,
 				Money.ofKobo(request.amountKobo()));
 		return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.purchase());

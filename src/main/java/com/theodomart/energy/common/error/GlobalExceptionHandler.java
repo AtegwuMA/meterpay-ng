@@ -2,6 +2,7 @@ package com.theodomart.energy.common.error;
 
 import com.theodomart.energy.common.web.CorrelationIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
 import java.util.Comparator;
@@ -39,6 +40,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		String traceId = traceId();
 		log.info("Request rejected: code={} traceId={}", code, traceId);
 		return problem(code, ex.getMessage(), request, traceId);
+	}
+
+	@ExceptionHandler(RateLimitExceededException.class)
+	ResponseEntity<Object> handleRateLimit(RateLimitExceededException ex, HttpServletRequest request,
+			HttpServletResponse response) {
+		response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()));
+		return handleDomain(ex, request);
 	}
 
 	// The common parent of a lost optimistic check, a lock timeout and a deadlock the database broke: all mean "try
