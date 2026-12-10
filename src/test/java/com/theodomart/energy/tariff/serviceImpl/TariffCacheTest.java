@@ -91,6 +91,19 @@ class TariffCacheTest {
 		verify(values, times(2)).get(any());
 	}
 
+	/** The price was already read from the database, so failing to keep a copy must not fail the purchase. */
+	@Test
+	void aPriceThatCannotBeStoredIsNotAnErrorAndPausesTheCache() {
+		when(values.setIfAbsent(any(), any(), any(Duration.class))).thenThrow(new RedisConnectionFailureException("down"));
+
+		cache.store(building, List.of(current));
+		cache.store(building, List.of(current));
+
+		verify(values, times(1)).setIfAbsent(any(), any(), any(Duration.class));
+		assertThat(cache.find(building, NOW)).isEmpty();
+		verify(values, never()).get(any());
+	}
+
 	private TariffVersionView version(long rate, Instant from) {
 		return new TariffVersionView(UUID.randomUUID(), building, "Standard", rate, 200, from, true, from, null);
 	}

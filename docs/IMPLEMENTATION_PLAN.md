@@ -200,7 +200,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `docs(api): document endpoints and error responses in openapi`
 - [x] **M8-05a Purchase history.** `GET /meters/{id}/purchases` from DESIGN §9, which no task covered. Landlord sees all, tenant only their own, replaced meters included.
   - Commit: `feat(vending): list a meter's purchases`
-- [ ] **M8-06 Coverage gate to 75%.** Fill gaps found by JaCoCo (tests, not exclusions).
+- [x] **M8-06 Coverage gate to 75%.** Fill gaps found by JaCoCo (tests, not exclusions).
   - Commit: `test: raise coverage gate to 75 percent`
 - [ ] **M8-07 Change password.** `POST /me/password` with `currentPassword` and `newPassword`. Revokes every refresh token family, then returns a fresh token pair so the caller stays signed in. Wrong current password is 422 INVALID_CURRENT_PASSWORD.
   - Commit: `feat(identity): let users change their password`

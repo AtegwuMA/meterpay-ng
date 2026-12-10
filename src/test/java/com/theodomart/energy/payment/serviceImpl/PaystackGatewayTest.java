@@ -175,6 +175,16 @@ class PaystackGatewayTest {
 	}
 
 	@Test
+	void aPaidTimeThatIsNotATimeIsNotBelieved() {
+		paystack.stubFor(get("/transaction/verify/intent-7").willReturn(okJson("""
+				{"status": true, "data": {"status": "success", "reference": "intent-7", "amount": 500000,
+				"currency": "NGN", "paid_at": "yesterday"}}
+				""")));
+
+		assertThatThrownBy(() -> gateway(null).verify("intent-7")).isInstanceOf(PaymentGatewayException.class);
+	}
+
+	@Test
 	void verifyWithoutAnAmountIsNotBelieved() {
 		paystack.stubFor(get("/transaction/verify/intent-6")
 			.willReturn(okJson("{\"status\": true, \"data\": {\"status\": \"success\", \"amount\": \"lots\"}}")));

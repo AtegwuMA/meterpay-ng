@@ -529,7 +529,7 @@ Failures inside the security filter chain never reach `@RestControllerAdvice`, s
 | Architecture | ArchUnit | rules in 5.2, each also run against deliberately broken fixtures to prove it fails |
 | Concurrency | `ExecutorService` + `CountDownLatch` | 20 parallel purchases on one wallet never overdraw; double webhook credits once |
 
-Coverage gate: JaCoCo fails the build below 75% line coverage on `serviceImpl`, `domain` and `ledger` packages (per package; 60% until M8-06). Badge published in README.
+Coverage gate: JaCoCo fails the build below 75% line coverage on `serviceImpl`, `domain` and `ledger` packages (per package, so a weak one cannot hide behind the rest). Badge published in README.
 
 Integration tests share one database and do not clean it up, so each test creates its own users with unique emails and phones, or rolls back.
 

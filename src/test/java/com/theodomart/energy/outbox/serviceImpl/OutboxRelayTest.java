@@ -84,6 +84,25 @@ class OutboxRelayTest {
 		assertThat(event.getAttempts()).isOne();
 	}
 
+	/** The app is shutting down: stop at once, and leave the event for the next start. */
+	@Test
+	void anInterruptionLeavesTheEventUnpublishedAndIsPassedOn() {
+		OutboxEvent first = event("req-1");
+		OutboxEvent second = event("req-2");
+		when(events.lockOldestUnpublished(anyInt())).thenReturn(List.of(first, second));
+		when(kafka.send(any(ProducerRecord.class))).thenReturn(new CompletableFuture<>());
+
+		Thread.currentThread().interrupt();
+		int published = relay.publishBatch();
+
+		// Reads the flag and clears it, so the next test on this thread is not interrupted too.
+		assertThat(Thread.interrupted()).isTrue();
+		assertThat(published).isZero();
+		assertThat(first.isPublished()).isFalse();
+		assertThat(first.getAttempts()).isOne();
+		assertThat(second.getAttempts()).isZero();
+	}
+
 	@Test
 	void nothingToSendIsNotAnError() {
 		when(events.lockOldestUnpublished(anyInt())).thenReturn(List.of());

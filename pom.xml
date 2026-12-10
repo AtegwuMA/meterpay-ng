@@ -22,8 +22,8 @@
 		<wiremock.version>3.13.2</wiremock.version>
 		<spotless.version>3.10.4</spotless.version>
 		<jacoco.version>0.8.15</jacoco.version>
-		<!-- Raised to 0.75 in M8-06. -->
-		<coverage.minimum>0.60</coverage.minimum>
+		<!-- Line coverage each gated package needs (DESIGN 13). -->
+		<coverage.minimum>0.75</coverage.minimum>
 	</properties>
 
 	<dependencies>
