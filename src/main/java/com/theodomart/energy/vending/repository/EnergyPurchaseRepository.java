@@ -45,4 +45,15 @@ public interface EnergyPurchaseRepository extends Repository<EnergyPurchase, UUI
 	List<EnergyPurchase> findByTenantIdAndMeterIdInOrderByCreatedAtDescIdDesc(UUID tenantId,
 			Collection<UUID> meterIds);
 
+	/** One row per meter with a purchase from {@code from} (included) to {@code to} (not included). */
+	@Query("""
+			SELECT new com.theodomart.energy.vending.repository.MeterSales(p.meterId, COUNT(p), SUM(p.amountKobo),
+				SUM(p.vatKobo), SUM(p.feeKobo), SUM(p.netKobo), SUM(p.energyWh))
+			FROM EnergyPurchase p
+			WHERE p.meterId IN :meterIds AND p.createdAt >= :from AND p.createdAt < :to
+			GROUP BY p.meterId
+			""")
+	List<MeterSales> sumByMeter(@Param("meterIds") Collection<UUID> meterIds, @Param("from") Instant from,
+			@Param("to") Instant to);
+
 }

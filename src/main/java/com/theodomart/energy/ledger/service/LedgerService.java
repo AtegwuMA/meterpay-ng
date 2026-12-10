@@ -1,5 +1,7 @@
 package com.theodomart.energy.ledger.service;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 
@@ -31,6 +33,12 @@ public interface LedgerService {
 
 	/** Newest first, one row per entry that moved the wallet. */
 	Page<WalletTransactionView> walletTransactions(UUID tenantId, int page, int size);
+
+	/**
+	 * What REFUND entries took out of the account in kobo, by the thing each refund refers to. A reference with no such
+	 * entry is missing from the map. For reports.
+	 */
+	Map<UUID, Long> refundedFrom(AccountRef account, String referenceType, Collection<UUID> referenceIds);
 
 	// Opening an account must happen in the same transaction as creating its user, so a user can never exist without
 	// the account the ledger needs. Both methods refuse to run outside a transaction, and do nothing if it exists.

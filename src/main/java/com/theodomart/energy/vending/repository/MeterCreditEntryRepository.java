@@ -3,6 +3,8 @@ package com.theodomart.energy.vending.repository;
 import com.theodomart.energy.vending.domain.MeterCreditEntry;
 import com.theodomart.energy.vending.service.CreditEntryType;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
@@ -31,5 +33,16 @@ public interface MeterCreditEntryRepository extends Repository<MeterCreditEntry,
 	Optional<MeterCreditEntry> findById(UUID id);
 
 	Optional<MeterCreditEntry> findByTypeAndReferenceId(CreditEntryType type, UUID referenceId);
+
+	/** Energy used, as a positive number, one row per meter that used any. {@code to} is not included. */
+	@Query("""
+			SELECT new com.theodomart.energy.vending.repository.MeterEnergy(e.meterId, SUM(-e.deltaWh))
+			FROM MeterCreditEntry e
+			WHERE e.meterId IN :meterIds AND e.createdAt >= :from AND e.createdAt < :to
+				AND e.type = com.theodomart.energy.vending.service.CreditEntryType.CONSUMPTION
+			GROUP BY e.meterId
+			""")
+	List<MeterEnergy> sumConsumptionByMeter(@Param("meterIds") Collection<UUID> meterIds, @Param("from") Instant from,
+			@Param("to") Instant to);
 
 }

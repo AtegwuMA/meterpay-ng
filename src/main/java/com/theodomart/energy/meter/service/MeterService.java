@@ -3,7 +3,9 @@ package com.theodomart.energy.meter.service;
 import com.theodomart.energy.common.domain.Energy;
 import com.theodomart.energy.security.service.CurrentUser;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -141,6 +143,12 @@ public interface MeterService {
 	 * @throws com.theodomart.energy.common.error.ResourceNotFoundException if there is no such meter
 	 */
 	List<UUID> meterHistory(UUID meterId);
+
+	/**
+	 * Every meter that is or was on one of these units, with its unit. One query. No access check: for reports, which
+	 * check the building first.
+	 */
+	Map<UUID, UUID> unitsByMeter(Collection<UUID> unitIds);
 
 	/**
 	 * Locks the meter row until the caller's transaction ends and returns it as it is now, so a settlement and a

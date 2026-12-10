@@ -1,6 +1,7 @@
 package com.theodomart.energy.ledger.repository;
 
 import com.theodomart.energy.ledger.domain.Posting;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -33,5 +34,17 @@ public interface PostingRepository extends Repository<Posting, UUID> {
 			SELECT COUNT(DISTINCT p.journalEntryId) FROM Posting p WHERE p.accountId = :accountId
 			""")
 	Page<WalletLine> findHistory(@Param("accountId") UUID accountId, Pageable pageable);
+
+	/** What REFUND entries with these references took out of the account, one row per reference. */
+	@Query("""
+			SELECT new com.theodomart.energy.ledger.repository.ReferenceTotal(e.referenceId, SUM(p.amountKobo))
+			FROM Posting p JOIN JournalEntry e ON e.id = p.journalEntryId
+			WHERE e.entryType = com.theodomart.energy.ledger.service.EntryType.REFUND
+				AND e.referenceType = :referenceType AND e.referenceId IN :referenceIds
+				AND p.accountId = :accountId AND p.direction = com.theodomart.energy.ledger.service.Direction.DEBIT
+			GROUP BY e.referenceId
+			""")
+	List<ReferenceTotal> sumRefundsByReference(@Param("accountId") UUID accountId,
+			@Param("referenceType") String referenceType, @Param("referenceIds") Collection<UUID> referenceIds);
 
 }

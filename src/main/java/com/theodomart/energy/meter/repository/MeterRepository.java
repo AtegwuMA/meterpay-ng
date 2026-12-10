@@ -24,6 +24,9 @@ public interface MeterRepository extends JpaRepository<Meter, UUID> {
 	/** Every meter that is or was on the unit, replaced ones included. */
 	List<Meter> findByUnitId(UUID unitId);
 
+	/** The same for several units. */
+	List<Meter> findByUnitIdIn(Collection<UUID> unitIds);
+
 	List<Meter> findByGatewayTypeAndUnitIdIsNotNullAndStatusNot(GatewayType gatewayType, MeterStatus status);
 
 	/** Meters in service whose newest reading is older than the instant, oldest silence first (M7-02). */

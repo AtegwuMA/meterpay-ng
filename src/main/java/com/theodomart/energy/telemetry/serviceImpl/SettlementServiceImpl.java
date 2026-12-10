@@ -15,6 +15,7 @@ import com.theodomart.energy.telemetry.config.SettlementProperties;
 import com.theodomart.energy.telemetry.event.MeterSettled;
 import com.theodomart.energy.telemetry.repository.MeterSettlementRepository;
 import com.theodomart.energy.telemetry.repository.MeterSettlementRepository.Pending;
+import com.theodomart.energy.telemetry.service.SettledTenancy;
 import com.theodomart.energy.telemetry.service.SettlementService;
 import com.theodomart.energy.vending.service.CreditSettlementCommand;
 import com.theodomart.energy.vending.service.CreditSettlementService;
@@ -22,6 +23,8 @@ import com.theodomart.energy.vending.service.CreditSettlementView;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -174,6 +177,12 @@ public class SettlementServiceImpl implements SettlementService {
 		metrics.counter("meterpay.settlements", "from", from).increment();
 		log.info("Meter settled at tenancy end: tenancyId={} meterId={} from={} refundKobo={} refundedWh={}",
 				pending.tenancyId(), pending.meterId(), from, result.refundKobo(), result.refundedWh());
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<SettledTenancy> settledBetween(Collection<UUID> meterIds, Instant from, Instant to) {
+		return settlements.findSettledBetween(meterIds, from, to);
 	}
 
 }

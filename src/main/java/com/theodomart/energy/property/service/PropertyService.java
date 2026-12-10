@@ -1,5 +1,6 @@
 package com.theodomart.energy.property.service;
 
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 
@@ -22,5 +23,8 @@ public interface PropertyService {
 	UnitView addUnit(UUID landlordId, UUID buildingId, String label);
 
 	Page<UnitView> listUnits(UUID landlordId, UUID buildingId, int page, int size);
+
+	/** Every unit of the building in the same order, for reports. */
+	List<UnitView> listAllUnits(UUID landlordId, UUID buildingId);
 
 }

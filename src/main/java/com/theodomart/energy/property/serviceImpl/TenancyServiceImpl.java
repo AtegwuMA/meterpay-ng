@@ -5,6 +5,7 @@ import com.theodomart.energy.audit.service.AuditService;
 import com.theodomart.energy.common.error.DuplicateResourceException;
 import com.theodomart.energy.common.error.ResourceNotFoundException;
 import com.theodomart.energy.common.persistence.ConstraintViolations;
+import com.theodomart.energy.common.time.BusinessZone;
 import com.theodomart.energy.outbox.service.OutboxWriter;
 import com.theodomart.energy.property.domain.InviteCode;
 import com.theodomart.energy.property.domain.Tenancy;
@@ -24,7 +25,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,10 +40,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class TenancyServiceImpl implements TenancyService {
 
 	static final Duration INVITE_TTL = Duration.ofDays(7);
-
-	// starts_on and ends_on are calendar dates as the landlord and tenant see them. At 23:30 UTC it is already
-	// tomorrow in Lagos, so deriving them from UTC would record the wrong day.
-	private static final ZoneId BUSINESS_ZONE = ZoneId.of("Africa/Lagos");
 
 	private static final Logger log = LoggerFactory.getLogger(TenancyServiceImpl.class);
 
@@ -170,7 +166,7 @@ public class TenancyServiceImpl implements TenancyService {
 	}
 
 	private static LocalDate today(Instant now) {
-		return LocalDate.ofInstant(now, BUSINESS_ZONE);
+		return LocalDate.ofInstant(now, BusinessZone.LAGOS);
 	}
 
 	private static TenancyView toView(Tenancy t) {

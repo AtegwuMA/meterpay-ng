@@ -2,6 +2,8 @@ package com.theodomart.energy.telemetry.service;
 
 import com.theodomart.energy.gateway.service.MeterReading;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 /** Settling a meter when its tenancy ends (DESIGN 17.10, M6-08). */
@@ -29,5 +31,11 @@ public interface SettlementService {
 	 * @return how many were settled
 	 */
 	int settleOverdue();
+
+	/**
+	 * Tenancies settled on these meters from {@code from} (included) to {@code to} (not included). One query. No access
+	 * check: for reports.
+	 */
+	List<SettledTenancy> settledBetween(Collection<UUID> meterIds, Instant from, Instant to);
 
 }

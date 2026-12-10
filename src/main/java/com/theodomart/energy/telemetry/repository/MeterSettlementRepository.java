@@ -1,9 +1,11 @@
 package com.theodomart.energy.telemetry.repository;
 
+import com.theodomart.energy.telemetry.service.SettledTenancy;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -71,6 +73,15 @@ public class MeterSettlementRepository {
 		if (updated != 1) {
 			throw new IllegalStateException("Settlement " + tenancyId + " was not pending");
 		}
+	}
+
+	public List<SettledTenancy> findSettledBetween(Collection<UUID> meterIds, Instant from, Instant to) {
+		return jdbc.query("""
+				SELECT tenancy_id, meter_id FROM meter_settlements
+				WHERE status = 'SETTLED' AND meter_id = ANY (?) AND settled_at >= ? AND settled_at < ?
+				""", (rs, row) -> new SettledTenancy(rs.getObject("tenancy_id", UUID.class),
+				rs.getObject("meter_id", UUID.class)), meterIds.toArray(UUID[]::new), Timestamp.from(from),
+				Timestamp.from(to));
 	}
 
 	private static Pending pending(ResultSet rs, int row) throws SQLException {

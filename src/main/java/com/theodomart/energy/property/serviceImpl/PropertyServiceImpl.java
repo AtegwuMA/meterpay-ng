@@ -14,6 +14,7 @@ import com.theodomart.energy.property.service.PropertyService;
 import com.theodomart.energy.property.service.UnitView;
 import com.theodomart.energy.security.service.OwnershipService;
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -113,6 +114,13 @@ public class PropertyServiceImpl implements PropertyService {
 		Building building = ownedBuilding(landlordId, buildingId);
 		return units.findByBuildingId(building.getId(), PageRequest.of(page, size, UNIT_ORDER))
 			.map(PropertyServiceImpl::toView);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<UnitView> listAllUnits(UUID landlordId, UUID buildingId) {
+		Building building = ownedBuilding(landlordId, buildingId);
+		return units.findByBuildingId(building.getId(), UNIT_ORDER).stream().map(PropertyServiceImpl::toView).toList();
 	}
 
 	private Building ownedBuilding(UUID landlordId, UUID buildingId) {

@@ -192,7 +192,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(security): add redis-backed rate limiting`
 - [x] **M8-02 Tariff caching.** Redis cache for active tariff version, evicted on new version.
   - Commit: `perf(tariff): cache active tariff versions in redis`
-- [ ] **M8-03 Reports.** Consumption and revenue per building per month (SQL aggregates, no N+1).
+- [x] **M8-03 Reports.** Consumption and revenue per building per month (SQL aggregates, no N+1).
   - Commit: `feat(reporting): add building consumption and revenue reports`
 - [ ] **M8-04 Metrics and health.** Custom Micrometer metrics from DESIGN §12, readiness/liveness groups.
   - Commit: `feat(observability): add business metrics and health groups`

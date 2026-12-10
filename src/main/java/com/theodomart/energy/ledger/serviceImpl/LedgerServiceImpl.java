@@ -8,6 +8,7 @@ import com.theodomart.energy.ledger.repository.AccountTypeTotal;
 import com.theodomart.energy.ledger.repository.JournalEntryRepository;
 import com.theodomart.energy.ledger.repository.LedgerAccountRepository;
 import com.theodomart.energy.ledger.repository.PostingRepository;
+import com.theodomart.energy.ledger.repository.ReferenceTotal;
 import com.theodomart.energy.ledger.repository.WalletLine;
 import com.theodomart.energy.ledger.service.AccountRef;
 import com.theodomart.energy.ledger.service.AccountType;
@@ -21,6 +22,7 @@ import com.theodomart.energy.ledger.service.WalletView;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -147,6 +150,16 @@ public class LedgerServiceImpl implements LedgerService {
 	public Page<WalletTransactionView> walletTransactions(UUID tenantId, int page, int size) {
 		LedgerAccount wallet = walletOf(tenantId);
 		return postings.findHistory(wallet.getId(), PageRequest.of(page, size)).map(LedgerServiceImpl::toWalletView);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Map<UUID, Long> refundedFrom(AccountRef account, String referenceType, Collection<UUID> referenceIds) {
+		return accounts.findByTypeAndOwnerId(account.type(), account.ownerId())
+			.map(found -> postings.sumRefundsByReference(found.getId(), referenceType, referenceIds)
+				.stream()
+				.collect(Collectors.toMap(ReferenceTotal::referenceId, ReferenceTotal::kobo)))
+			.orElse(Map.of());
 	}
 
 	private LedgerAccount walletOf(UUID tenantId) {

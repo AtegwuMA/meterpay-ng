@@ -1,0 +1,41 @@
+package com.theodomart.energy.reporting.api;
+
+import com.theodomart.energy.reporting.service.ConsumptionReportView;
+import com.theodomart.energy.reporting.service.ReportService;
+import com.theodomart.energy.reporting.service.RevenueReportView;
+import com.theodomart.energy.security.service.CurrentUser;
+import java.time.YearMonth;
+import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** {@code period} is a month such as {@code 2026-12}, the current one if left out. */
+@RestController
+@RequestMapping("/api/v1/reports/buildings/{buildingId}")
+@PreAuthorize("hasRole('LANDLORD')")
+public class ReportController {
+
+	private final ReportService reports;
+
+	public ReportController(ReportService reports) {
+		this.reports = reports;
+	}
+
+	@GetMapping("/consumption")
+	public ConsumptionReportView consumption(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID buildingId,
+			@RequestParam(required = false) YearMonth period) {
+		return reports.consumption(user.id(), buildingId, period);
+	}
+
+	@GetMapping("/revenue")
+	public RevenueReportView revenue(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID buildingId,
+			@RequestParam(required = false) YearMonth period) {
+		return reports.revenue(user.id(), buildingId, period);
+	}
+
+}

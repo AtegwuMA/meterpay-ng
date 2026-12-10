@@ -32,6 +32,7 @@ import com.theodomart.energy.security.service.CurrentUser;
 import com.theodomart.energy.security.service.OwnershipService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -250,6 +251,12 @@ public class MeterServiceImpl implements MeterService {
 		Meter meter = meters.findById(meterId).orElseThrow(() -> notFound(meterId));
 		return meter.getUnitId() == null ? List.of(meterId)
 				: meters.findByUnitId(meter.getUnitId()).stream().map(Meter::getId).toList();
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public Map<UUID, UUID> unitsByMeter(Collection<UUID> unitIds) {
+		return meters.findByUnitIdIn(unitIds).stream().collect(Collectors.toMap(Meter::getId, Meter::getUnitId));
 	}
 
 	@Override

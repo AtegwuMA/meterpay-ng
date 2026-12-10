@@ -72,6 +72,10 @@ final class PurchaseScenario {
 
 	/** Money in the tenant's wallet, as a confirmed top-up would put it there. */
 	void fund(long kobo) {
+		fund(tenantId, kobo);
+	}
+
+	void fund(UUID tenantId, long kobo) {
 		ledger.post(new JournalEntryCommand(EntryType.WALLET_TOPUP, "test-topup:" + UUID.randomUUID(), null, null,
 				"Test top-up", List.of(PostingLine.debit(AccountRef.gatewayClearing(), Money.ofKobo(kobo)),
 						PostingLine.credit(AccountRef.tenantWallet(tenantId), Money.ofKobo(kobo)))));
