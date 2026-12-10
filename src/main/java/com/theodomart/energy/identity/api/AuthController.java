@@ -1,5 +1,8 @@
 package com.theodomart.energy.identity.api;
 
+import com.theodomart.energy.common.error.ErrorCode;
+import com.theodomart.energy.common.openapi.ApiErrors;
+import com.theodomart.energy.common.openapi.ApiTags;
 import com.theodomart.energy.common.web.ClientIp;
 import com.theodomart.energy.identity.domain.User;
 import com.theodomart.energy.identity.service.IdentityService;
@@ -7,6 +10,10 @@ import com.theodomart.energy.identity.service.RegisterCommand;
 import com.theodomart.energy.security.service.CurrentUser;
 import com.theodomart.energy.security.service.RateLimit;
 import com.theodomart.energy.security.service.RateLimiter;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -22,6 +29,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = ApiTags.AUTH)
 @RequestMapping("/api/v1")
 @Validated
 public class AuthController {
@@ -36,6 +44,12 @@ public class AuthController {
 	}
 
 	@PostMapping("/auth/register")
+	@Operation(summary = "Create an account",
+			description = "With an invite code the new user is a tenant and joins that unit. Without one, a "
+					+ "landlord.")
+	@ApiResponse(responseCode = "201", description = "The new account", useReturnTypeSchema = true)
+	@ApiErrors({ ErrorCode.DUPLICATE_ACCOUNT, ErrorCode.INVALID_INVITE_CODE, ErrorCode.UNIT_OCCUPIED })
+	@SecurityRequirements
 	public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request,
 			HttpServletRequest http) {
 		limiter.check(RateLimit.REGISTER, ClientIp.of(http));
@@ -46,6 +60,10 @@ public class AuthController {
 	}
 
 	@PostMapping("/auth/login")
+	@Operation(summary = "Sign in",
+			description = "Returns an access token and a refresh token.")
+	@ApiErrors(ErrorCode.UNAUTHENTICATED)
+	@SecurityRequirements
 	public TokenResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
 		// The normalised email, as the account is looked up by it: a change of case is not a new allowance.
 		limiter.check(RateLimit.LOGIN, ClientIp.of(http), User.normaliseEmail(request.email()));
@@ -53,6 +71,11 @@ public class AuthController {
 	}
 
 	@PostMapping("/auth/refresh")
+	@Operation(summary = "Get new tokens",
+			description = "Each refresh token works once. Using one again ends that whole session, because it may "
+					+ "have been stolen.")
+	@ApiErrors(ErrorCode.UNAUTHENTICATED)
+	@SecurityRequirements
 	public TokenResponse refresh(@Valid @RequestBody RefreshRequest request, HttpServletRequest http) {
 		limiter.check(RateLimit.REFRESH, ClientIp.of(http));
 		return TokenResponse.from(identity.refresh(request.refreshToken()));
@@ -63,12 +86,15 @@ public class AuthController {
 	 * never reveals whether a token existed. The access token stays valid until it expires (at most 15 min).
 	 */
 	@PostMapping("/auth/logout")
+	@Operation(summary = "Sign out",
+			description = "Ends this device's session. Always 204, so it never shows whether a token existed.")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void logout(@AuthenticationPrincipal CurrentUser currentUser, @Valid @RequestBody RefreshRequest request) {
 		identity.logout(currentUser.id(), request.refreshToken());
 	}
 
 	@GetMapping("/me")
+	@Operation(summary = "Get your own account")
 	public UserResponse me(@AuthenticationPrincipal CurrentUser currentUser) {
 		return UserResponse.from(identity.currentUser(currentUser.id()));
 	}

@@ -32,6 +32,11 @@ server:
   # Only behind such a proxy: otherwise a client could choose its own IP. Without it, behind a proxy, everyone shares one.
   forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
 
+springdoc:
+  default-produces-media-type: application/json
+  # Our error responses are documented per endpoint (common.openapi), not guessed from the exception handlers.
+  override-with-generic-response: false
+
 # DESIGN 17.20: actuator has a port of its own and no login, so that port must never be published. It listens on this
 # machine only; in a container, MANAGEMENT_ADDRESS=0.0.0.0 opens it to the Docker network. 8080 serves none of this.
 management:

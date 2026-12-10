@@ -196,7 +196,7 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `feat(reporting): add building consumption and revenue reports`
 - [x] **M8-04 Metrics and health.** Custom Micrometer metrics from DESIGN §12, Prometheus endpoint and readiness/liveness groups on a private management port (DESIGN §17.20).
   - Commit: `feat(observability): add business metrics and health groups`
-- [ ] **M8-05 OpenAPI polish.** Security scheme, examples, problem detail schemas, tags.
+- [x] **M8-05 OpenAPI polish.** Security scheme, examples, problem detail schemas, tags.
   - Commit: `docs(api): document endpoints and error responses in openapi`
 - [ ] **M8-06 Coverage gate to 75%.** Fill gaps found by JaCoCo (tests, not exclusions).
   - Commit: `test: raise coverage gate to 75 percent`

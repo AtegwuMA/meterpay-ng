@@ -1,6 +1,9 @@
 package com.theodomart.energy.vending.api;
 
 import com.theodomart.energy.common.domain.Money;
+import com.theodomart.energy.common.error.ErrorCode;
+import com.theodomart.energy.common.openapi.ApiErrors;
+import com.theodomart.energy.common.openapi.ApiTags;
 import com.theodomart.energy.security.service.CurrentUser;
 import com.theodomart.energy.security.service.RateLimit;
 import com.theodomart.energy.security.service.RateLimiter;
@@ -8,6 +11,11 @@ import com.theodomart.energy.vending.service.PurchaseService;
 import com.theodomart.energy.vending.service.PurchaseService.PurchaseResult;
 import com.theodomart.energy.vending.service.PurchaseView;
 import com.theodomart.energy.vending.service.QuoteView;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -28,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = ApiTags.VENDING)
 @RequestMapping("/api/v1/meters/{meterId}")
 @Validated
 public class PurchaseController {
@@ -55,9 +64,19 @@ public class PurchaseController {
 	 * meter and amount. Only the unit's current tenant: anyone else gets a 404, a landlord a 403.
 	 */
 	@PostMapping("/purchases")
+	@Operation(summary = "Buy energy for a meter",
+			description = "Paid from the wallet. Only for the unit's current tenant.")
+	@ApiResponse(responseCode = "201", description = "A new purchase, with its receipt", useReturnTypeSchema = true)
+	@ApiResponse(responseCode = "200", description = "The first result of this Idempotency-Key again",
+			useReturnTypeSchema = true)
+	@ApiErrors({ ErrorCode.IDEMPOTENCY_KEY_REUSED, ErrorCode.INSUFFICIENT_WALLET_BALANCE,
+			ErrorCode.METER_NOT_OPERATIONAL })
 	@PreAuthorize("hasRole('TENANT')")
 	public ResponseEntity<PurchaseView> purchase(@AuthenticationPrincipal CurrentUser user,
-			@PathVariable UUID meterId, @RequestHeader("Idempotency-Key") String idempotencyKey,
+			@PathVariable UUID meterId,
+			@Parameter(example = "3f0c9c5e-7a43-4b1c-9d0e-1f2a3b4c5d6e",
+					description = "Your own choice, at most 255 characters: one per intended payment, reused on a retry.")
+			@RequestHeader("Idempotency-Key") String idempotencyKey,
 			@Valid @RequestBody PurchaseRequest request) {
 		limiter.check(RateLimit.MONEY, user.id().toString());
 		PurchaseResult result = purchases.purchase(user.id(), meterId, idempotencyKey,
@@ -67,13 +86,16 @@ public class PurchaseController {
 
 	/** Changes nothing. The same limits and access as a purchase; a landlord gets a 403. */
 	@GetMapping("/purchase-quote")
+	@Operation(summary = "See what an amount would buy",
+			description = "Today's price and the same arithmetic as a purchase. Changes nothing.")
+	@ApiErrors(ErrorCode.METER_NOT_OPERATIONAL)
 	@PreAuthorize("hasRole('TENANT')")
 	public QuoteView quote(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID meterId,
-			@RequestParam @Min(MIN_KOBO) @Max(MAX_KOBO) long amountKobo) {
+			@Parameter(example = "200000") @RequestParam @Min(MIN_KOBO) @Max(MAX_KOBO) long amountKobo) {
 		return purchases.quote(user.id(), meterId, Money.ofKobo(amountKobo));
 	}
 
-	record PurchaseRequest(@NotNull @Min(MIN_KOBO) @Max(MAX_KOBO) Long amountKobo) {
+	record PurchaseRequest(@Schema(example = "200000") @NotNull @Min(MIN_KOBO) @Max(MAX_KOBO) Long amountKobo) {
 	}
 
 }

@@ -358,7 +358,7 @@ The outbox relay copies `correlation_id` into a Kafka header, `X-Correlation-Id`
 
 ## 9. API (v1)
 
-All endpoints under `/api/v1`. JSON. Pagination via `page` (default 0) and `size` (1 to 100, default set per endpoint; beyond the limit is a 400, not clamped), returns `{ content, page, size, totalElements }`. Lists use a stable sort ending in `id`. Mutating money endpoints require an `Idempotency-Key` header.
+All endpoints under `/api/v1`. JSON. Pagination via `page` (default 0) and `size` (1 to 100, default set per endpoint; beyond the limit is a 400, not clamped), returns `{ content, page, size, totalElements }`. Lists use a stable sort ending in `id`. Mutating money endpoints require an `Idempotency-Key` header. The full contract is published at `/v3/api-docs` and `/swagger-ui.html` (17.21).
 
 **Auth**
 | Method | Path | Role |
@@ -587,6 +587,7 @@ Not decided yet. Each one needs a decision before the point named in the last co
 | How long are meter readings kept? Partitions are created ahead (M6-01) but never dropped, and at one reading a minute a meter writes about 525,000 rows a year. | Storage on a small VM. Dropping a whole old partition is cheap, but readings back the readings endpoint, tamper evidence and disputes. | Before launch |
 | Which task implements CORS? 11 requires it, but the plan has no task for it. | Browser frontends cannot call the API without it. | Landlord web app |
 | Should LOW_CREDIT and CUTOFF alerts resolve themselves when a purchase restores the meter? Today every cycle of a tenant running low leaves open alerts until the landlord resolves them (17.12). | A busy building's alert list fills with alerts that need nothing done. | Landlord dashboard |
+| Build `GET /meters/{id}/purchases`? 9 lists it for the owner and the occupant, but no task covered it, so it does not exist (found in M8-05). | Tenants and landlords cannot list past purchases. A tenant sees the money in `/wallet/transactions`, without the energy bought. | Before launch |
 
 ## 17. Recorded decisions
 
@@ -622,3 +623,4 @@ Decisions taken after the first version of this design. The sections they touch 
     `reporting` has no tables and no SQL: each module adds up its own rows behind its service interface (5.2 rule 2), and the report joins the totals by unit. That is a fixed number of queries however many units there are, in one REPEATABLE READ snapshot.
 20. **Actuator on a private port (M8-04).** Health and metrics are served only on `management.server.port` (8081), with no login, and listen on this machine or the Docker network. The public port (8080) answers 404 for everything under `/actuator`, and Nginx proxies only 8080. A scraper cannot use a login here: an access token lasts 15 minutes. The network is the protection instead, so 8081 must never be published, and the app refuses to start if both ports are the same. Only `health`, `info` and `prometheus` are exposed, so even a mistake there cannot reveal configuration or change anything.
     Readiness depends on the database alone. Without Redis the API still serves (17.17, 17.18), and without Kafka its events wait in the outbox (8.4), so taking it out of service for either would turn a partial outage into a full one. Both still show as DOWN on `/actuator/health`, which is for people and alerts, not for routing traffic. Liveness depends on nothing outside the app: restarting it does not repair a database.
+21. **API documentation (M8-05).** The OpenAPI document is generated from the code wherever the code already knows the answer: the role from `@PreAuthorize`, the units from the field names (ADR-0002), and the common errors from the method itself (401 without `@SecurityRequirements`, 403 with a role, 404 with an id in the path, 409 for a write, 400, 429 and 500). `@ApiErrors` on an endpoint adds only what is particular to it. Every error response uses the one `Problem` schema, with an example per `code`. A test asks the running app whether each endpoint needs a token and compares the documented statuses with the enums, so the document cannot quietly fall behind.

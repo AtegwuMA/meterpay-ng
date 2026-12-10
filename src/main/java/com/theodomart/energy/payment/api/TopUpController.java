@@ -1,12 +1,20 @@
 package com.theodomart.energy.payment.api;
 
 import com.theodomart.energy.common.domain.Money;
+import com.theodomart.energy.common.error.ErrorCode;
+import com.theodomart.energy.common.openapi.ApiErrors;
+import com.theodomart.energy.common.openapi.ApiTags;
 import com.theodomart.energy.payment.service.TopUpService;
 import com.theodomart.energy.payment.service.TopUpService.StartedTopUp;
 import com.theodomart.energy.payment.service.TopUpView;
 import com.theodomart.energy.security.service.CurrentUser;
 import com.theodomart.energy.security.service.RateLimit;
 import com.theodomart.energy.security.service.RateLimiter;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -26,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = ApiTags.WALLET)
 @RequestMapping("/api/v1/wallet/top-ups")
 @PreAuthorize("hasRole('TENANT')")
 @Validated
@@ -48,7 +57,16 @@ public class TopUpController {
 
 	/** 201 for a new top-up; 200 with the same body when the key was used before for the same amount. */
 	@PostMapping
+	@Operation(summary = "Start a top-up",
+			description = "Send the tenant to authorizationUrl to pay. The wallet is credited once Paystack "
+					+ "confirms.")
+	@ApiResponse(responseCode = "201", description = "A new top-up", useReturnTypeSchema = true)
+	@ApiResponse(responseCode = "200", description = "The first result of this Idempotency-Key again",
+			useReturnTypeSchema = true)
+	@ApiErrors({ ErrorCode.IDEMPOTENCY_KEY_REUSED, ErrorCode.PAYMENT_GATEWAY_ERROR })
 	public ResponseEntity<TopUpView> start(@AuthenticationPrincipal CurrentUser user,
+			@Parameter(example = "3f0c9c5e-7a43-4b1c-9d0e-1f2a3b4c5d6e",
+					description = "Your own choice, at most 255 characters: one per intended payment, reused on a retry.")
 			@RequestHeader("Idempotency-Key") String idempotencyKey, @Valid @RequestBody TopUpRequest request) {
 		limiter.check(RateLimit.MONEY, user.id().toString());
 		StartedTopUp started = topUps.start(user.id(), idempotencyKey, Money.ofKobo(request.amountKobo()));
@@ -57,11 +75,14 @@ public class TopUpController {
 
 	/** Owner only: another tenant's top-up is a 404. Asks Paystack first while the payment is still pending. */
 	@GetMapping("/{intentId}")
+	@Operation(summary = "Get a top-up",
+			description = "Asks Paystack first while the payment is pending, so call it when the tenant returns "
+					+ "from paying.")
 	public TopUpView status(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID intentId) {
 		return topUps.status(user.id(), intentId);
 	}
 
-	record TopUpRequest(@NotNull @Min(MIN_KOBO) @Max(MAX_KOBO) Long amountKobo) {
+	record TopUpRequest(@Schema(example = "500000") @NotNull @Min(MIN_KOBO) @Max(MAX_KOBO) Long amountKobo) {
 	}
 
 }
