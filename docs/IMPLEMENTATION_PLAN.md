@@ -211,9 +211,11 @@ Claude Code implements that one task, runs `./mvnw verify`, commits it to `main`
   - Commit: `build: add production dockerfile`
 - [x] **M9-02 Seed data.** `local` profile seeder: landlord, building, 3 units, 3 tenants, 3 meters, tariff, demo credentials in README.
   - Commit: `chore: seed demo data for local runs`
+- [x] **M9-02a CORS.** Configured frontend origins only (DESIGN §11), which no task covered. `CORS_ALLOWED_ORIGINS`, empty by default.
+  - Commit: `feat(security): allow configured web origins`
 - [ ] **M9-03 README.** Fill in `README.md` (badges, problem, architecture diagram, run steps, API overview, decisions, testing).
   - Commit: `docs: write project readme`
-- [ ] **M9-04 Deploy.** Prod profile, Nginx config (sets `X-Forwarded-For`, with `FORWARD_HEADERS_STRATEGY=native`, DESIGN §17.17; proxies only 8080, never 8081, DESIGN §17.20) and systemd/compose files in `deploy/`, deploy to Oracle VM at `meterpay.theodomart.com`, link in README.
+- [ ] **M9-04 Deploy.** Prod profile, Nginx config (sets `X-Forwarded-For`, `X-Forwarded-Proto` and `Host`, DESIGN §11, with `FORWARD_HEADERS_STRATEGY=native`, DESIGN §17.17; proxies only 8080, never 8081, DESIGN §17.20) and systemd/compose files in `deploy/`, deploy to Oracle VM at `meterpay.theodomart.com`, link in README.
   - Commit: `ops: add deployment configuration for oracle vm`
 - [ ] **M9-05 (Optional) Tuya adapter.** `TuyaMeterGateway` behind `tuya` profile using Tuya OpenAPI, contract-tested with WireMock.
   - Commit: `feat(gateway): add tuya smart meter adapter`

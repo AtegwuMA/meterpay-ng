@@ -68,6 +68,9 @@ meterpay:
       access-token-ttl: 15m
       issuer: meterpay
     bcrypt-strength: 12
+    cors:
+      # DESIGN 11: the websites that may call the API from a browser, separated by commas. None by default.
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:}
     rate-limits:
       # DESIGN 11. Login is per IP and email, password changes and money (top-ups and
       # purchases together) per user, the rest per IP.

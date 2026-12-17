@@ -510,7 +510,7 @@ Failures inside the security filter chain never reach `@RestControllerAdvice`, s
 - Paystack webhook: HMAC-SHA512 of the raw body with the secret key, compared in constant time. Endpoint excluded from JWT but rate limited and IP allowlist optional.
 - Rate limits (Bucket4j + Redis, M8-01): login 5/min per IP+email, register 10/min and refresh 30/min per IP, password changes 5/min per user (a stolen access token must not be enough to guess the password), money endpoints (`POST /wallet/top-ups` and `POST /meters/{id}/purchases` together) 20/min per user, global 300/min per IP. Over a limit is 429 with `Retry-After`. Details in 17.17.
 - No secrets in the repo. `.env.example` documents every variable.
-- CORS restricted to configured frontend origins.
+- CORS (M9-02a): a script on another website may call `/api/**` only if its origin is in `CORS_ALLOWED_ORIGINS`. The list is empty by default, has no wildcards, and a malformed entry stops the app from starting. A request from any other origin is a 403 before it reaches an endpoint. The answer is decided ahead of the rate limit and the token check, so a browser app can read a 401 or a 429, and its `Retry-After`. No credentials are allowed, because tokens travel in the `Authorization` header and never in a cookie. Requests without an `Origin`, such as Paystack and the mobile apps, are not affected. Behind a TLS proxy `X-Forwarded-Proto` and `Host` must be passed on (M9-04), or Swagger UI on the API's own address looks like another website.
 
 ## 12. Observability
 
@@ -591,7 +591,6 @@ Not decided yet. Each one needs a decision before the point named in the last co
 | Should concurrent refreshes get a short grace window? | A mobile client that retries on a bad connection is treated as reuse and logged out. | Mobile client testing |
 | Should `POST /tenancies/redeem` share the register limit? It accepts invite codes too, from anyone with a tenant account, and only the global 300/min per IP covers it. | A signed-in tenant can guess invite codes 30 times faster than someone registering. | Before launch |
 | How long are meter readings kept? Partitions are created ahead (M6-01) but never dropped, and at one reading a minute a meter writes about 525,000 rows a year. | Storage on a small VM. Dropping a whole old partition is cheap, but readings back the readings endpoint, tamper evidence and disputes. | Before launch |
-| Which task implements CORS? 11 requires it, but the plan has no task for it. | Browser frontends cannot call the API without it. | Landlord web app |
 | Should LOW_CREDIT and CUTOFF alerts resolve themselves when a purchase restores the meter? Today every cycle of a tenant running low leaves open alerts until the landlord resolves them (17.12). | A busy building's alert list fills with alerts that need nothing done. | Landlord dashboard |
 
 ## 17. Recorded decisions
